@@ -73,7 +73,32 @@ end
 Webvas.run_shader(Webvas::Shader.new(wgsl))
 ~~~
 
-WebGPU requires a supported browser, secure context, and GPU adapter. The shader runner updates the `resolution` and `time` uniforms automatically.
+WebGPU requires a supported browser, secure context, and GPU adapter. The shader runner updates the `resolution` and `time` uniforms automatically. Pass the other ones with `uniforms:`. A vector is an array of its components, a matrix is an array of its elements by column, and a texture is an image with `width`, `height`, and RGBA `bytes`, such as a `Tessel::Image`:
+
+~~~ruby
+require "rlsl"
+require "tessel"
+require "webvas"
+
+wgsl = RLSL.to_wgsl(:tiles) do
+  uniforms do
+    float :time
+    mat2 :skew
+    sampler2D :pattern
+  end
+  fragment do |frag_coord, resolution, u|
+    p = u.skew * (frag_coord / resolution.y * 4.0) + vec2(u.time * 0.2, 0.0)
+    texture(u.pattern, fract(p)).rgb
+  end
+end
+
+pattern = Tessel::Image.new(32, 32, fill: [16, 24, 39, 255])
+pattern.fill_rect(8, 8, 16, 16, [240, 120, 80, 255])
+
+Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { skew: [1.0, 0.0, 0.4, 1.0], pattern: pattern })
+~~~
+
+The values are sent once, when the shader starts.
 
 ## CLI
 

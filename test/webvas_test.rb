@@ -132,6 +132,20 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal [:runShader, "#screen", "fn main() {}", '{"time":1}'], api.calls.last
   end
 
+  def test_bridge_sends_shader_images_as_rgba
+    api = FakeAPI.new
+    bridge = Webvas::Bridge.new(api:)
+    image = Struct.new(:width, :height, :bytes)
+
+    bridge.run_shader("#screen", "wgsl", { tint: image.new(2, 1, "\1\2\3\4" * 2), matrix: [1.0, 0.0] })
+    uniforms = JSON.parse(api.calls.last.last)
+    assert_equal [1.0, 0.0], uniforms["matrix"]
+    assert_equal [2, 1, [1, 2, 3, 4, 1, 2, 3, 4]],
+                 [uniforms["tint"]["width"], uniforms["tint"]["height"], uniforms["tint"]["rgba"].unpack1("m").bytes]
+
+    assert_raise(ArgumentError) { bridge.run_shader("#screen", "wgsl", { tint: image.new(2, 2, "\0" * 4) }) }
+  end
+
   def test_run_shader_requires_a_webvas_shader
     assert_raise(TypeError) { Webvas.run_shader(Object.new) }
     shader = Webvas::Shader.new("fn main() {}")

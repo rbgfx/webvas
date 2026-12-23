@@ -7,19 +7,40 @@
   function uniformLayout(wgsl) {
     const source = wgsl.match(/struct\s+Uniforms\s*\{([\s\S]*?)\}/)?.[1];
     if (!source) throw new Error("WGSL must define a Uniforms struct");
-    const fields = [...source.matchAll(/\b(\w+)\s*:\s*(f32|i32|u32|vec[234]<f32>)\s*,/g)];
+    const fields = [...source.matchAll(/\b(\w+)\s*:\s*(f32|i32|u32|vec[234]<f32>|mat([234])x\3<f32>)\s*,/g)];
     let offset = 0;
     const layout = fields.map(([, name, type]) => {
-      const components = Number(type.match(/^vec(\d)/)?.[1] || 1);
-      const align = components === 1 ? 4 : components === 2 ? 8 : 16;
-      const size = components === 3 ? 12 : components * 4;
+      const rows = Number(type.match(/^(?:vec|mat)(\d)/)?.[1] || 1);
+      const columns = type.startsWith("mat") ? rows : 1;
+      const align = rows === 1 ? 4 : rows === 2 ? 8 : 16;
       offset = Math.ceil(offset / align) * align;
-      const field = { name, type, offset, components };
-      offset += size;
-      return field;
+      const start = offset;
+      const offsets = Array.from({ length: columns * rows }, (_, index) => start + Math.floor(index / rows) * align + (index % rows) * 4);
+      // A column of three numbers takes the space of four, but a vec3 does not.
+      offset += columns === 1 ? rows * 4 : columns * align;
+      return { name, type, offsets };
     });
     if (!layout.length) throw new Error("WGSL Uniforms must contain supported numeric fields");
     return { fields: layout, size: Math.ceil(offset / 16) * 16 };
+  }
+
+  function textureBindings(wgsl) {
+    const variables = wgsl.matchAll(/@group\(0\)\s*@binding\((\d+)\)\s*var\s+(\w+)\s*:\s*(texture_2d<f32>|sampler)\s*;/g);
+    return [...variables].map(([, binding, name, type]) => ({ binding: Number(binding), name, sampler: type === "sampler" }));
+  }
+
+  // RLSL adds a prefix to names that WGSL reserves.
+  function uniformValue(uniforms, name) {
+    return uniforms[name] ?? uniforms[name.replace(/^_rlsl_/, "")];
+  }
+
+  function createTexture(device, { width, height, rgba }) {
+    const texture = device.createTexture({
+      size: [width, height], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+    });
+    const bytes = Uint8Array.from(atob(rgba), character => character.charCodeAt(0));
+    device.queue.writeTexture({ texture }, bytes, { bytesPerRow: width * 4 }, [width, height]);
+    return texture;
   }
 
   function startShader(selector, wgsl, initialUniforms) {
@@ -34,6 +55,15 @@
     let metricDispatchMs = 0;
     const uniforms = JSON.parse(initialUniforms);
     const layout = uniformLayout(wgsl);
+    for (const { name, type, offsets } of layout.fields) {
+      const value = uniformValue(uniforms, name);
+      if (type.startsWith("mat") && value?.length !== offsets.length) {
+        throw new Error(`Uniform ${name} must be an array of ${offsets.length} numbers`);
+      }
+    }
+    const textures = textureBindings(wgsl);
+    const missing = textures.find(({ name, sampler }) => !sampler && !uniformValue(uniforms, name)?.rgba);
+    if (missing) throw new Error(`Uniform ${missing.name} must be an image`);
     const frame = async () => {
       try {
         const adapter = await navigator.gpu.requestAdapter();
@@ -49,7 +79,8 @@
         // An automatic layout leaves out uniforms that the shader does not use, and rejects them in the bind group.
         const bindGroupLayout = device.createBindGroupLayout({ entries: [
           { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {} },
-          { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { format: "rgba8unorm" } }
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { format: "rgba8unorm" } },
+          ...textures.map(({ binding, sampler }) => ({ binding, visibility: GPUShaderStage.COMPUTE, ...(sampler ? { sampler: {} } : { texture: {} }) }))
         ] });
         const pipeline = await device.createComputePipelineAsync({
           layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
@@ -59,17 +90,22 @@
           globalThis.WebvasBridge.showError(event.error.message, "");
         }, { once: true });
         const buffer = device.createBuffer({ size: layout.size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        const textureEntries = textures.map(({ binding, name, sampler }) => ({
+          binding,
+          resource: sampler
+            ? device.createSampler({ magFilter: "linear", minFilter: "linear" })
+            : createTexture(device, uniformValue(uniforms, name)).createView()
+        }));
         const draw = () => {
           try {
             const started = performance.now();
             const data = new DataView(new ArrayBuffer(layout.size));
             for (const field of layout.fields) {
-              let value = uniforms[field.name];
+              let value = uniformValue(uniforms, field.name);
               if (field.name === "resolution") value = [canvas.width, canvas.height];
               if (field.name === "time" && value === undefined) value = (performance.now() - startTime) / 1000;
-              const values = field.components === 1 ? [value ?? 0] : Array.isArray(value) ? value : [];
-              for (let index = 0; index < field.components; index += 1) {
-                const at = field.offset + index * 4;
+              const values = field.offsets.length === 1 ? [value ?? 0] : Array.isArray(value) ? value : [];
+              for (const [index, at] of field.offsets.entries()) {
                 if (field.type === "i32") data.setInt32(at, Number(values[index] || 0), true);
                 else if (field.type === "u32") data.setUint32(at, Number(values[index] || 0), true);
                 else data.setFloat32(at, Number(values[index] || 0), true);
@@ -80,7 +116,8 @@
               layout: bindGroupLayout,
               entries: [
                 { binding: 0, resource: { buffer } },
-                { binding: 1, resource: context.getCurrentTexture().createView() }
+                { binding: 1, resource: context.getCurrentTexture().createView() },
+                ...textureEntries
               ]
             });
             const encoder = device.createCommandEncoder();

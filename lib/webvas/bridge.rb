@@ -19,7 +19,7 @@ module Webvas
     end
 
     def run_shader(selector, wgsl, uniforms)
-      @api.runShader(selector, wgsl, JSON.generate(uniforms))
+      @api.runShader(selector, wgsl, JSON.generate(uniforms.transform_values { |value| uniform_value(value) }))
     end
 
     def events(handle)
@@ -40,6 +40,17 @@ module Webvas
 
     def show_error(message, backtrace)
       @api.showError(String(message), Array(backtrace).join("\n"))
+    end
+
+    private
+
+    def uniform_value(value)
+      return value unless %i[width height bytes].all? { |attribute| value.respond_to?(attribute) }
+
+      width, height, bytes = value.width, value.height, value.bytes
+      raise ArgumentError, "a texture needs 4 bytes for each pixel" unless bytes.bytesize == width * height * 4
+
+      { width: width, height: height, rgba: Base64.strict_encode64(bytes) }
     end
   end
 end

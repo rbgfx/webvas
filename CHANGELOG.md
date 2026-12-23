@@ -5,6 +5,7 @@
 ### Added
 
 - Send `:focus` and `:blur` events when the canvas gains or loses keyboard focus.
+- Pass matrix and texture uniforms to RLSL shaders with `Webvas.run_shader(shader, uniforms: ...)`. A texture is any object with `width`, `height`, and RGBA `bytes`, such as a `Tessel::Image`.
 
 ### Changed
 

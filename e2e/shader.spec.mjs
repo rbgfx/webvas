@@ -93,3 +93,42 @@ Webvas.run_shader(Webvas::Shader.new(wgsl))`;
     expect(new Set(await draw(page, source)).size).toBeGreaterThan(100);
   }
 });
+
+const resources = uniforms => `require "rlsl"
+require "tessel"
+require "webvas"
+wgsl = RLSL.to_wgsl(:resources) do
+  uniforms do
+    float :gain
+    mat2 :swap
+    mat3 :columns
+    float :after
+    sampler2D :tiles
+    mat4 :identity
+    sampler2D :tint
+  end
+  fragment do |frag_coord, resolution, u|
+    texel = texture(u.tiles, u.swap * vec2(0.0, 1.0)).rgb
+    color = (u.identity * vec4(u.columns * texel, 1.0)).rgb * u.gain
+    color + texture(u.tint, vec2(0.5, 0.5)).rgb * u.after
+  end
+end
+tiles = Tessel::Image.new(2, 1, fill: [0, 0, 0, 255])
+tiles[1, 0] = [0, 255, 0, 255]
+tint = Tessel::Image.new(1, 1, fill: [0, 0, 255, 255])
+Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: ${uniforms})`;
+
+test("passes matrices and textures to RLSL shaders", async ({ gpuPage: page }) => {
+  // The first matrix moves (0, 1) to (1, 0), where the tile is green. The second one turns green into (0.2, 0.4, 0).
+  const colors = await draw(page, resources(`{
+  gain: 1.0, after: 0.6, tiles: tiles, tint: tint,
+  swap: [0, 1, 1, 0], columns: [0, 0, 0, 0.2, 0.4, 0, 0, 0, 0],
+  identity: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+}`));
+  expect([...new Set(colors)]).toEqual(["996633"]);
+
+  await run(page, resources("{ swap: [0, 1, 1, 0], columns: [1] }"));
+  await expect(page.locator("#status")).toContainText("Uniform columns must be an array of 9 numbers", { timeout: 120_000 });
+  await run(page, resources("{ swap: [0, 1, 1, 0], columns: [0] * 9, identity: [0] * 16, tiles: tiles }"));
+  await expect(page.locator("#status")).toContainText("Uniform tint must be an image", { timeout: 120_000 });
+});
