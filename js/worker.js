@@ -2,9 +2,22 @@ let vm;
 let busy = false;
 const pendingEvents = [];
 
+const frameInterval = 1000 / 60;
+const nextFrame = globalThis.requestAnimationFrame?.bind(globalThis) || (callback => {
+  const wait = lastFrame + frameInterval - performance.now();
+  return setTimeout(() => callback(performance.now()), Math.max(0, wait));
+});
+let lastFrame = -Infinity;
+
+// Sketches count frames for animation, so displays above 75 Hz skip refreshes to stay near 60.
+const shortestFrame = 13;
 globalThis.window = {
   requestAnimationFrame(callback) {
-    return setTimeout(() => callback(performance.now()), 1000 / 60);
+    return nextFrame(function tick(now) {
+      if (now - lastFrame < shortestFrame) return nextFrame(tick);
+      lastFrame = now;
+      callback(now);
+    });
   }
 };
 globalThis.requestAnimationFrame ||= callback => globalThis.window.requestAnimationFrame(callback);

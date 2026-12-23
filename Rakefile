@@ -18,7 +18,7 @@ task :types do
 end
 
 task :javascript do
-  %w[js/bridge.js js/loader.js js/worker.js site/app.js site/examples.js e2e/loader.spec.mjs].each do |file|
+  %w[js/bridge.js js/loader.js js/worker.js site/app.js site/examples.js e2e/loader.spec.mjs e2e/worker.spec.mjs].each do |file|
     sh "node", "--check", file
   end
 end
