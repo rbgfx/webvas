@@ -2,8 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Send `:focus` and `:blur` events when the canvas gains or loses keyboard focus.
+
 ### Fixed
 
+- Keep arrow, page, Home, and End keys from scrolling the page while the canvas has focus.
+- Report Caps Lock and keypad keys with RBGL's portable names, and letter keys with non-ASCII or dead-key input as their physical letter.
 - Stop the `webvas serve` file watcher when a page reloads or closes, and answer malformed request targets with 400 or 404 instead of dropping the connection.
 
 ## [0.3.2] - 2026-09-26

@@ -6,6 +6,7 @@
   const defaultRuntime = loader.dataset.runtime || new URL("./assets/webvas.wasm", base).href;
   const sessions = new Map();
   const sourceLimit = 32768;
+  const scrollingKeys = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
 
   function textSource(element) {
     if (element.matches('script[type="application/json"][data-webvas-source]')) {
@@ -92,7 +93,7 @@
 
     const forward = event => {
       if (event.type === "wheel") event.preventDefault();
-      if (event.type === "keydown" && event.code === "Space") event.preventDefault();
+      if (event.type === "keydown" && scrollingKeys.has(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) event.preventDefault();
       if (event.type === "pointerdown") {
         canvas.focus({ preventScroll: true });
         canvas.setPointerCapture(event.pointerId);
@@ -110,7 +111,7 @@
         }
       });
     };
-    for (const type of ["pointerdown", "pointerup", "pointermove", "pointercancel", "keydown", "keyup", "wheel"]) {
+    for (const type of ["pointerdown", "pointerup", "pointermove", "pointercancel", "keydown", "keyup", "wheel", "focus", "blur"]) {
       listen(canvas, type, forward, type === "wheel" ? { passive: false } : undefined);
     }
 

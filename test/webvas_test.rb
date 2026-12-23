@@ -171,4 +171,24 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal :f12, Webvas::KeyMap.call("F12")
     assert_equal :unidentified, Webvas::KeyMap.call("Unidentified", "")
   end
+
+  def test_keyboard_mapping_uses_portable_names_for_caps_lock_and_the_keypad
+    names = { "CapsLock" => :caps_lock, "Numpad0" => :keypad_zero, "Numpad7" => :keypad_seven,
+              "NumpadEnter" => :keypad_enter, "NumpadAdd" => :keypad_plus }
+
+    names.each { |code, name| assert_equal name, Webvas::KeyMap.call(code, "7") }
+  end
+
+  def test_keyboard_mapping_falls_back_to_the_physical_letter
+    assert_equal :q, Webvas::KeyMap.call("KeyA", "Q")
+    ["\u00E5", "\u0444", "Dead", "Process", "", nil].each do |key|
+      assert_equal :e, Webvas::KeyMap.call("KeyE", key)
+    end
+  end
+
+  def test_focus_changes_become_portable_events
+    events = Webvas::Input.translate([{ "type" => "focus" }, { "type" => "blur" }], width: 2, height: 2)
+
+    assert_equal %i[focus blur], events.map(&:type)
+  end
 end

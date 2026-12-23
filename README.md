@@ -12,7 +12,7 @@ Webvas connects RBGL's software renderer to an `OffscreenCanvas` and advances on
 
 ## Features
 
-- RBGL canvas backend with pointer, keyboard, and wheel input
+- RBGL canvas backend with pointer, keyboard, wheel, and focus input
 - Gesso sketch runner and RLSL WGSL compute shaders
 - Fresh Ruby worker for each playground run, with visible errors and frame measurements
 - Deflate-compressed source in URL fragments; source is not sent to a Webvas service
@@ -51,7 +51,11 @@ The official runtime is built with these gems already included. A runtime URL ca
 
 Create an `RBGL::GUI::Window` with `Webvas::Backend.new`, then call `Webvas.run(window)` with a frame block. The block receives the RBGL context and delta time. `Webvas.run` reuses one animation callback, closes the window on stop or error, and reports exceptions through the bridge.
 
-`Webvas::Backend` accepts `width`, `height`, `canvas`, `title`, and `pixelated`. Canvas drawing dimensions set render resolution; CSS scales its display. Pointer coordinates are mapped from CSS pixels to render pixels. Focus the canvas to send keyboard input.
+`Webvas::Backend` accepts `width`, `height`, `canvas`, `title`, and `pixelated`. Canvas drawing dimensions set render resolution; CSS scales its display. Pointer coordinates are mapped from CSS pixels to render pixels. Focus the canvas to send keyboard input. A held key sends no `:key_release` after the canvas loses focus, so clear held-key state on `:blur`:
+
+~~~ruby
+window.on(:blur) { held_keys.clear }
+~~~
 
 RLSL can generate the WGSL source for WebGPU:
 

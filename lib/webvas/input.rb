@@ -25,6 +25,8 @@ module Webvas
         RBGL::GUI::Event.new(name, key:, keycode: event["code"], char: printable(event["key"]), modifiers: modifiers(event))
       when "wheel"
         RBGL::GUI::Event.new(:scroll, dx: event.fetch("deltaX", 0), dy: event.fetch("deltaY", 0), modifiers: modifiers(event))
+      when "focus", "blur"
+        RBGL::GUI::Event.new(type.to_sym)
       end
     end
 

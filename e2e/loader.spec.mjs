@@ -43,6 +43,31 @@ test("runs RBGL, forwards input, and reports frame measurements", async ({ page 
   await expect.poll(() => pixelAt(page, 5, 5)).toEqual([49, 95, 88, 255]);
 });
 
+test("forwards focus changes and keeps navigation keys from scrolling the page", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#editor").fill(`require "webvas"
+color = "#123456"
+window = RBGL::GUI::Window.new(width: 320, height: 240, backend: Webvas::Backend.new(width: 320, height: 240))
+window.on(:focus) { color = "#e5b36a" }
+window.on(:blur) { color = "#315f58" }
+Webvas.run(window) { |context, _delta| context.clear(color: Larb::Color.from_hex(color)) }`);
+  await page.getByRole("button", { name: "Run" }).click();
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await expect.poll(() => pixelAt(page, 5, 5)).toEqual([18, 52, 86, 255]);
+
+  const canvas = page.locator("#screen");
+  await page.addStyleTag({ content: "body { height: 5000px }" });
+  await canvas.focus();
+  await expect.poll(() => pixelAt(page, 5, 5)).toEqual([229, 179, 106, 255]);
+  const scrolled = await page.evaluate(() => scrollY);
+  for (const key of ["ArrowDown", "PageDown", "End"]) await page.keyboard.press(key);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+
+  await canvas.blur();
+  await expect.poll(() => pixelAt(page, 5, 5)).toEqual([49, 95, 88, 255]);
+});
+
 test("records frame measurements without screenshot polling", async ({ page }) => {
   await page.goto("/");
   await page.selectOption("#mode", "rbgl");
