@@ -3,9 +3,17 @@ import { test as base, expect } from "@playwright/test";
 // The headless shell that Playwright runs by default cannot show WebGPU canvases.
 const channel = "chromium";
 const webgpu = "--enable-unsafe-webgpu";
-const software = ["--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"];
+const software = [webgpu, "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"];
+const adapters = {
+  "graphics card": [webgpu],
+  "SwiftShader": software,
+  "SwiftShader with Vulkan": [...software, "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--disable-vulkan-surface"]
+};
+const blankCanvas = "blank canvas";
+const hiddenPages = new WeakSet();
 
 async function pixels(page, selector) {
+  if (hiddenPages.has(page)) return page.workers().at(-1).evaluate(() => globalThis.readShaderPixels());
   const screenshot = await page.locator(selector).screenshot();
   return page.evaluate(async bytes => {
     const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
@@ -16,50 +24,101 @@ async function pixels(page, selector) {
   }, [...screenshot]);
 }
 
-// An adapter is not enough: without a compositor that can use it, WebGPU canvases stay blank.
-async function showsWebGpu(browser, url) {
+// Gives the worker a texture instead of the canvas, for browsers that compute shaders but cannot show them.
+function drawIntoTexture() {
+  const getContext = OffscreenCanvas.prototype.getContext;
+  OffscreenCanvas.prototype.getContext = function (type, ...options) {
+    if (type !== "webgpu") return getContext.call(this, type, ...options);
+    const { width, height } = this;
+    let texture;
+    return {
+      configure({ device, format, usage }) {
+        texture = device.createTexture({ size: [width, height], format, usage: usage | GPUTextureUsage.COPY_SRC });
+        globalThis.readShaderPixels = async () => {
+          const bytesPerRow = Math.ceil(width / 64) * 256;
+          const buffer = device.createBuffer({ size: bytesPerRow * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+          const encoder = device.createCommandEncoder();
+          encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
+          device.queue.submit([encoder.finish()]);
+          await buffer.mapAsync(GPUMapMode.READ);
+          const colors = new Uint32Array(buffer.getMappedRange());
+          return Array.from({ length: width * height }, (_, index) => {
+            const color = colors[Math.floor(index / width) * bytesPerRow / 4 + index % width];
+            return (color & 0xffffff).toString(16).padStart(6, "0");
+          });
+        };
+      },
+      getCurrentTexture: () => texture
+    };
+  };
+}
+
+// Returns the step that fails, or nothing if the browser shows WebGPU canvases.
+async function findFailure(browser, url) {
   const page = await browser.newPage();
   await page.goto(url);
-  const drawn = await page.evaluate(async () => {
-    const adapter = await navigator.gpu?.requestAdapter();
-    const device = await adapter?.requestDevice().catch(() => null);
-    if (!device) return false;
+  const failure = await page.evaluate(async () => {
+    if (!navigator.gpu) return "no WebGPU";
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return "no adapter";
+    const device = await adapter.requestDevice().catch(() => null);
+    if (!device) return "no device";
     const canvas = document.createElement("canvas");
     canvas.id = "probe";
     canvas.width = canvas.height = 32;
     document.body.prepend(canvas);
     const context = canvas.getContext("webgpu");
+    if (!context) return "no canvas context";
     context.configure({ device, format: "rgba8unorm", usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
     const encoder = device.createCommandEncoder();
     const view = context.getCurrentTexture().createView();
     encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: "clear", storeOp: "store", clearValue: [0, 1, 0, 1] }] }).end();
     device.queue.submit([encoder.finish()]);
-    return true;
   });
-  if (!drawn) return false;
+  if (failure) return failure;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    if ((await pixels(page, "#probe")).every(color => color === "00ff00")) return true;
+    if ((await pixels(page, "#probe")).every(color => color === "00ff00")) return;
     await page.waitForTimeout(100);
   }
-  return false;
+  return blankCanvas;
 }
 
-// Uses the graphics card, or else the software renderer. Tests are skipped without either.
+// Uses the first adapter that shows canvases, or else the first one that can compute.
+// The output tells which one it is, because reports only count skipped tests.
 const test = base.extend({
-  gpuBrowser: [async ({ playwright }, use, workerInfo) => {
-    for (const args of [[webgpu], [webgpu, ...software]]) {
-      const browser = await playwright.chromium.launch({ channel, args });
+  gpu: [async ({ playwright }, use, workerInfo) => {
+    const failures = {};
+    const launch = async (name, callback) => {
+      const browser = await playwright.chromium.launch({ channel, args: adapters[name] });
       try {
-        if (await showsWebGpu(browser, workerInfo.project.use.baseURL).catch(() => false)) return await use(browser);
+        return await callback(browser);
       } finally {
         await browser.close();
       }
+    };
+    const run = (name, hidden) => {
+      const skipped = Object.entries(failures).map(failure => failure.join(": ")).join(", ") || "none";
+      console.log(`WebGPU tests use ${name ? `${name}${hidden ? " without a canvas" : ""}` : "no adapter"}. Failed: ${skipped}`);
+      return name ? launch(name, browser => use({ browser, hidden })) : use({ skipped });
+    };
+    for (const name of Object.keys(adapters)) {
+      const failure = await launch(name, browser => findFailure(browser, workerInfo.project.use.baseURL))
+        .catch(error => error.message.split("\n")[0]);
+      if (!failure) return run(name, false);
+      failures[name] = failure;
     }
-    await use(null);
-  }, { scope: "worker" }],
-  gpuPage: async ({ gpuBrowser, baseURL }, use, testInfo) => {
-    testInfo.skip(!gpuBrowser, "no adapter that can show WebGPU canvases");
-    const page = await gpuBrowser.newPage({ baseURL });
+    await run(Object.keys(failures).find(name => failures[name] === blankCanvas), true);
+  }, { scope: "worker", timeout: 60_000 }],
+  gpuPage: async ({ gpu, baseURL }, use, testInfo) => {
+    testInfo.skip(!gpu.browser, `WebGPU does not work. ${gpu.skipped}`);
+    const page = await gpu.browser.newPage({ baseURL });
+    if (gpu.hidden) {
+      hiddenPages.add(page);
+      await page.route("**/bridge.js", async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: `(${drawIntoTexture})();\n${await response.text()}` });
+      });
+    }
     await page.goto("/");
     await use(page);
     await page.close();
