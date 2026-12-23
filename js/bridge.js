@@ -46,9 +46,18 @@
         const info = await module.getCompilationInfo();
         const errors = info.messages.filter(message => message.type === "error");
         if (errors.length) throw new Error(errors.map(error => error.message).join("\n"));
+        // An automatic layout leaves out uniforms that the shader does not use, and rejects them in the bind group.
+        const bindGroupLayout = device.createBindGroupLayout({ entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {} },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { format: "rgba8unorm" } }
+        ] });
         const pipeline = await device.createComputePipelineAsync({
-          layout: "auto", compute: { module, entryPoint: "main" }
+          layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+          compute: { module, entryPoint: "main" }
         });
+        device.addEventListener("uncapturederror", event => {
+          globalThis.WebvasBridge.showError(event.error.message, "");
+        }, { once: true });
         const buffer = device.createBuffer({ size: layout.size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         const draw = () => {
           try {
@@ -68,7 +77,7 @@
             }
             device.queue.writeBuffer(buffer, 0, data);
             const bindGroup = device.createBindGroup({
-              layout: pipeline.getBindGroupLayout(0),
+              layout: bindGroupLayout,
               entries: [
                 { binding: 0, resource: { buffer } },
                 { binding: 1, resource: context.getCurrentTexture().createView() }

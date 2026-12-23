@@ -153,7 +153,7 @@ test("reports unsupported WebGPU instead of hanging", async ({ page }) => {
   }, { timeout: 120_000 }).toBe(true);
   const state = await page.locator("#status").getAttribute("data-state");
   if (state === "error") {
-    await expect(page.locator("#status")).toContainText(/WebGPU|WGSL|shader/i);
+    await expect(page.locator("#status")).toContainText("WebGPU");
   } else {
     await expect(page.locator("#screen")).toBeVisible();
   }

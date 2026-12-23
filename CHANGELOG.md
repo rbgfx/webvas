@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- Run RLSL sketches. Every one, including the playground's RLSL examples, failed with "Block source location not available".
+- Draw shaders that use no uniforms, which stayed black, and report WebGPU errors that happen while drawing.
 - Draw on the display's animation frames. A fixed 16.7 ms timer used to follow every frame, so slow sketches ran slower than necessary.
 - Show the failing sketch line in embedded pages, and remove terminal color codes from syntax errors.
 - Deliver touch drags to the sketch instead of scrolling the page.

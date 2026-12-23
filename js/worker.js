@@ -47,6 +47,9 @@ globalThis.addEventListener("message", async event => {
     } else if (message?.type === "webvas:run" && vm && !busy && typeof message.source === "string") {
       if (new TextEncoder().encode(message.source).length > 32768) throw new Error("Source exceeds 32 KB.");
       busy = true;
+      // RLSL reads shader blocks from their source file, which Ruby calls "eval" here.
+      globalThis.WebvasSource = message.source;
+      vm.eval('require "js"; File.write("eval", JS.global[:WebvasSource].to_s)');
       vm.eval(message.source);
       send("started");
       busy = false;
