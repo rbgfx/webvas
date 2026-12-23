@@ -12,6 +12,7 @@
 ### Changed
 
 - Compile the Ruby runtime while it downloads, and start repeated runs sooner.
+- Copy frames to the canvas about three times as fast in browsers with `Uint8Array.fromBase64`.
 
 ### Fixed
 

@@ -34,12 +34,19 @@
     return uniforms[name] ?? uniforms[name.replace(/^_rlsl_/, "")];
   }
 
+  function decodeBase64(encoded) {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded);
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  }
+
   function createTexture(device, { width, height, rgba }) {
     const texture = device.createTexture({
       size: [width, height], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
     });
-    const bytes = Uint8Array.from(atob(rgba), character => character.charCodeAt(0));
-    device.queue.writeTexture({ texture }, bytes, { bytesPerRow: width * 4 }, [width, height]);
+    device.queue.writeTexture({ texture }, decodeBase64(rgba), { bytesPerRow: width * 4 }, [width, height]);
     return texture;
   }
 
@@ -194,11 +201,9 @@
         canvas.width = width;
         canvas.height = height;
       }
-      const binary = atob(encoded);
-      if (binary.length !== width * height * 4) throw new Error("RGBA frame size mismatch");
-      const pixels = new Uint8ClampedArray(binary.length);
-      for (let index = 0; index < binary.length; index += 1) pixels[index] = binary.charCodeAt(index);
-      context.putImageData(new ImageData(pixels, width, height), 0, 0);
+      const bytes = decodeBase64(encoded);
+      if (bytes.length !== width * height * 4) throw new Error("RGBA frame size mismatch");
+      context.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), width, height), 0, 0);
       handle.metricFrames += 1;
       handle.metricPresentMs += performance.now() - started;
       if (handle.metricFrames === 60) {
