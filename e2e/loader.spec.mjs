@@ -97,6 +97,27 @@ test("syntax errors contain no terminal escape sequences", async ({ page }) => {
   expect(await status.textContent()).not.toContain("\u001b");
 });
 
+test("touch drags reach the sketch instead of scrolling the page", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 400, height: 500 } });
+  const page = await context.newPage();
+  await openEmbedded(page, "nil");
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await page.evaluate(() => {
+    globalThis.pointerTypes = [];
+    for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+      document.querySelector("#screen").addEventListener(type, () => pointerTypes.push(type));
+    }
+  });
+  const session = await context.newCDPSession(page);
+  const touch = (type, y) => session.send("Input.dispatchTouchEvent", { type, touchPoints: y ? [{ x: 100, y }] : [] });
+  await touch("touchStart", 200);
+  for (let y = 190; y > 40; y -= 10) await touch("touchMove", y);
+  await touch("touchEnd");
+  await expect.poll(() => page.evaluate(() => pointerTypes)).toEqual(["pointerdown", "pointerup"]);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await context.close();
+});
+
 test("records frame measurements without screenshot polling", async ({ page }) => {
   await page.goto("/");
   await page.selectOption("#mode", "rbgl");

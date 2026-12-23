@@ -63,6 +63,7 @@
     };
     report({ state: "loading", message: "Loading Ruby runtime…" });
     if (canvas.tabIndex < 0) canvas.tabIndex = 0;
+    canvas.style.touchAction ||= "none";
 
     const response = await fetch(new URL("./worker.js", base), { credentials: "omit" });
     if (!response.ok) throw new Error(`Worker download failed: ${response.status}`);

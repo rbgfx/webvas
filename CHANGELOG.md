@@ -10,6 +10,7 @@
 
 - Draw on the display's animation frames. A fixed 16.7 ms timer used to follow every frame, so slow sketches ran slower than necessary.
 - Show the failing sketch line in embedded pages, and remove terminal color codes from syntax errors.
+- Deliver touch drags to the sketch instead of scrolling the page.
 - Keep arrow, page, Home, and End keys from scrolling the page while the canvas has focus.
 - Report Caps Lock and keypad keys with RBGL's portable names, and letter keys with non-ASCII or dead-key input as their physical letter.
 - Stop the `webvas serve` file watcher when a page reloads or closes, and answer malformed request targets with 400 or 404 instead of dropping the connection.
