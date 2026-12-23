@@ -37,7 +37,8 @@ globalThis.addEventListener("message", async event => {
       const { DefaultRubyVM } = await import("https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser/+esm");
       const response = await fetch(message.wasmUrl, { credentials: "omit" });
       if (!response.ok) throw new Error("Ruby runtime download failed: " + response.status);
-      const module = await WebAssembly.compile(await response.arrayBuffer());
+      const streams = response.headers.get("Content-Type")?.startsWith("application/wasm");
+      const module = await (streams ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then(WebAssembly.compile));
       send("loading", { message: "Starting Ruby and graphics libraries…" });
       ({ vm } = await DefaultRubyVM(module));
       send("ready");

@@ -6,6 +6,10 @@
 
 - Send `:focus` and `:blur` events when the canvas gains or loses keyboard focus.
 
+### Changed
+
+- Compile the Ruby runtime while it downloads, and start repeated runs sooner.
+
 ### Fixed
 
 - Run RLSL sketches. Every one, including the playground's RLSL examples, failed with "Block source location not available".
