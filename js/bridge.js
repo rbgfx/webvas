@@ -43,7 +43,7 @@
     return texture;
   }
 
-  function startShader(selector, wgsl, initialUniforms) {
+  function startShader(selector, wgsl, initialUniforms, beforeFrame) {
     const canvas = globalThis.WebvasCanvases?.[selector];
     if (!(canvas instanceof OffscreenCanvas)) throw new Error("Canvas not found: " + selector);
     if (!navigator.gpu) throw new Error("WebGPU is unavailable. Try a browser with WebGPU enabled.");
@@ -55,15 +55,28 @@
     let metricDispatchMs = 0;
     const uniforms = JSON.parse(initialUniforms);
     const layout = uniformLayout(wgsl);
-    for (const { name, type, offsets } of layout.fields) {
-      const value = uniformValue(uniforms, name);
-      if (type.startsWith("mat") && value?.length !== offsets.length) {
-        throw new Error(`Uniform ${name} must be an array of ${offsets.length} numbers`);
+    const checkMatrices = values => {
+      for (const { name, type, offsets } of layout.fields) {
+        const value = uniformValue(values, name);
+        if (type.startsWith("mat") && value?.length !== offsets.length) {
+          throw new Error(`Uniform ${name} must be an array of ${offsets.length} numbers`);
+        }
       }
-    }
+    };
+    checkMatrices(uniforms);
     const textures = textureBindings(wgsl);
     const missing = textures.find(({ name, sampler }) => !sampler && !uniformValue(uniforms, name)?.rgba);
     if (missing) throw new Error(`Uniform ${missing.name} must be an image`);
+    const handle = {
+      id: nextId++, canvas, events: pendingEvents.splice(0),
+      update(values) {
+        const texture = textures.find(({ name, sampler }) => !sampler && uniformValue(values, name) !== undefined);
+        if (texture) throw new Error(`Uniform ${texture.name} is an image, which cannot change while the shader runs`);
+        checkMatrices({ ...uniforms, ...values });
+        Object.assign(uniforms, values);
+      }
+    };
+    canvases.set(handle.id, handle);
     const frame = async () => {
       try {
         const adapter = await navigator.gpu.requestAdapter();
@@ -98,6 +111,8 @@
         }));
         const draw = () => {
           try {
+            beforeFrame?.();
+            if (!canvases.has(handle.id)) return;
             const started = performance.now();
             const data = new DataView(new ArrayBuffer(layout.size));
             for (const field of layout.fields) {
@@ -148,7 +163,7 @@
       }
     };
     frame();
-    return true;
+    return handle.id;
   }
 
   function queue(handle, event) {
@@ -197,8 +212,18 @@
       return true;
     },
 
-    runShader(selector, wgsl, uniforms) {
-      return startShader(selector, wgsl, uniforms);
+    runShader(selector, wgsl, uniforms, beforeFrame) {
+      return startShader(selector, wgsl, uniforms, beforeFrame);
+    },
+
+    updateShader(id, uniforms) {
+      canvases.get(id).update(JSON.parse(uniforms));
+      return true;
+    },
+
+    canvasSize(id) {
+      const { width, height } = canvases.get(id).canvas;
+      return JSON.stringify([width, height]);
     },
 
     events(id) {

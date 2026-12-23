@@ -14,7 +14,9 @@ module Webvas
     def initialize: (?api: untyped) -> void
     def attach: (String selector, Integer width, Integer height, pixelated: bool) -> untyped
     def present: (untyped handle, String bytes, Integer width, Integer height) -> untyped
-    def run_shader: (String selector, String wgsl, Hash[String, untyped] uniforms) -> untyped
+    def run_shader: (String selector, String wgsl, Hash[Symbol | String, untyped] uniforms, ?Proc? before_frame) -> untyped
+    def update_shader: (untyped handle, Hash[Symbol | String, untyped] uniforms) -> untyped
+    def canvas_size: (untyped handle) -> [Integer, Integer]
     def events: (untyped handle) -> Array[Hash[String, untyped]]
     def resize: (untyped handle, Integer width, Integer height) -> untyped
     def close: (untyped handle) -> untyped
@@ -52,5 +54,5 @@ module Webvas
 
   def self.run: (RBGL::GUI::Window window, ?scheduler: Scheduler, ?on_error: Proc) { (RBGL::Engine::Context, Float) -> void } -> Proc
   def self.report_error: (StandardError error) -> untyped
-  def self.run_shader: (Shader shader, ?uniforms: Hash[Symbol | String, untyped]) -> untyped
+  def self.run_shader: (Shader shader, ?uniforms: Hash[Symbol | String, untyped], ?bridge: Bridge?) ?{ (Array[RBGL::GUI::Event]) -> Hash[Symbol | String, untyped]? } -> untyped
 end

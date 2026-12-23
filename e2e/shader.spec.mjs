@@ -191,3 +191,35 @@ test("passes matrices and textures to RLSL shaders", async ({ gpuPage: page }) =
   await run(page, resources("{ swap: [0, 1, 1, 0], columns: [0] * 9, identity: [0] * 16, tiles: tiles }"));
   await expect(page.locator("#status")).toContainText("Uniform tint must be an image", { timeout: 120_000 });
 });
+
+test("changes uniforms from input events while the shader runs", async ({ gpuPage: page }) => {
+  await draw(page, `require "rlsl"
+require "webvas"
+wgsl = RLSL.to_wgsl(:pointer) do
+  uniforms do
+    vec2 :pointer
+    float :pressed
+    float :kept
+  end
+  fragment do |frag_coord, resolution, u|
+    vec3(u.pointer / resolution, u.pressed * u.kept)
+  end
+end
+Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { kept: 0.6 }) do |events|
+  events.each_with_object({}) do |event, changed|
+    changed[:pointer] = [event[:x], event[:y]] if event[:x]
+    changed[:pressed] = 1 if event.type == :mouse_press && event[:button_name] == :right
+    raise "stopped by a key" if event.type == :key_press
+  end
+end`);
+  const canvas = page.locator("#screen");
+  const { width, height } = await canvas.boundingBox();
+  await canvas.click({ button: "right", position: { x: width * 0.2, y: height * 0.4 } });
+  await expect.poll(async () => {
+    const color = Number.parseInt((await pixels(page, "#screen"))[0], 16);
+    return [color & 255, (color >> 8) & 255, color >> 16].map(level => Math.round(level / 51 * 10) / 10);
+  }).toEqual([1, 2, 3]);
+
+  await canvas.press("a");
+  await expect(page.locator("#status")).toHaveText("stopped by a key");
+});

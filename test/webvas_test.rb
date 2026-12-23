@@ -37,7 +37,9 @@ class WebvasTest < Test::Unit::TestCase
 
     def attach(*args) = (@calls << [:attach, *args]; 4)
     def present(*args) = (@calls << [:present, *args]; true)
-    def runShader(*args) = (@calls << [:runShader, *args]; true)
+    def runShader(*args) = (@calls << [:runShader, *args]; 5)
+    def canvasSize(_handle) = "[40,20]"
+    def updateShader(*args) = (@calls << [:updateShader, *args]; true)
     def events(_handle) = '[{"type":"wheel","deltaY":2}]'
     def resize(*args) = (@calls << [:resize, *args]; true)
     def close(*args) = @calls << [:close, *args]
@@ -77,6 +79,21 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal 100, event[:y]
     assert_equal 1, event[:button]
     assert_equal [:shift], event[:modifiers]
+  end
+
+  def test_pointer_buttons_have_the_names_that_windows_track
+    names = [0, 1, 2, 3].map do |button|
+      event = FakeBridge.new.events(7).first.merge("type" => "pointerup", "button" => button)
+      Webvas::Input.convert(event, width: 4, height: 4)[:button_name]
+    end
+    assert_equal [:left, :middle, :right, nil], names
+
+    window = RBGL::GUI::Window.new(width: 4, height: 4, backend: Webvas::Backend.new(width: 4, height: 4, bridge: FakeBridge.new))
+    return unless window.respond_to?(:mouse_down?) # rbgl 1.0.2 does not track buttons.
+
+    held = nil
+    window.step(0.0) { held = window.mouse_down?(:left) }
+    assert_true held
   end
 
   def test_input_translates_keyboard_wheel_and_ignores_unknown_events
@@ -129,7 +146,7 @@ class WebvasTest < Test::Unit::TestCase
     bridge.show_error("bad", ["line 1", "line 2"])
     assert_equal [:showError, "bad", "line 1\nline 2"], api.calls.last
     bridge.run_shader("#screen", "fn main() {}", { "time" => 1 })
-    assert_equal [:runShader, "#screen", "fn main() {}", '{"time":1}'], api.calls.last
+    assert_equal [:runShader, "#screen", "fn main() {}", '{"time":1}', nil], api.calls.last
   end
 
   def test_bridge_sends_shader_images_as_rgba
@@ -138,7 +155,7 @@ class WebvasTest < Test::Unit::TestCase
     image = Struct.new(:width, :height, :bytes)
 
     bridge.run_shader("#screen", "wgsl", { tint: image.new(2, 1, "\1\2\3\4" * 2), matrix: [1.0, 0.0] })
-    uniforms = JSON.parse(api.calls.last.last)
+    uniforms = JSON.parse(api.calls.last[3])
     assert_equal [1.0, 0.0], uniforms["matrix"]
     assert_equal [2, 1, [1, 2, 3, 4, 1, 2, 3, 4]],
                  [uniforms["tint"]["width"], uniforms["tint"]["height"], uniforms["tint"]["rgba"].unpack1("m").bytes]
@@ -152,6 +169,26 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal "#screen", shader.canvas
     assert_equal "fn main() {}", shader.wgsl
     assert_raise(ArgumentError) { Webvas::Shader.new("") }
+  end
+
+  def test_run_shader_sends_the_uniforms_that_its_block_returns
+    api = FakeAPI.new
+    received = []
+    results = [{ "level" => 2, mouse: [1, 3] }, nil, [1]]
+    Webvas.run_shader(Webvas::Shader.new("wgsl"), uniforms: { level: 1 }, bridge: Webvas::Bridge.new(api:)) do |events|
+      received << events.map { |event| [event.type, event[:dy]] }
+      results.shift
+    end
+    name, *arguments, before_frame = api.calls.last
+    assert_equal [:runShader, "#screen", "wgsl", '{"level":1}'], [name, *arguments]
+
+    2.times { before_frame.call }
+    assert_equal [[[:scroll, 2]]] * 2, received
+    assert_equal [[:updateShader, 5, '{"level":2,"mouse":[1,3]}']], api.calls.drop(1)
+
+    before_frame.call
+    assert_equal [:close, 5], api.calls[-2]
+    assert_equal [:showError, "the block of run_shader must return a Hash of uniforms or nil, got Array"], api.calls.last.first(2)
   end
 
   def test_scheduler_reuses_one_animation_callback

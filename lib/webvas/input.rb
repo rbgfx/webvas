@@ -4,6 +4,7 @@ module Webvas
   module Input
     MODIFIERS = { "shiftKey" => :shift, "ctrlKey" => :control, "altKey" => :alt, "metaKey" => :meta }.freeze
     BUTTONS = { 0 => 1, 1 => 2, 2 => 3 }.freeze
+    BUTTON_NAMES = { 0 => :left, 1 => :middle, 2 => :right }.freeze
 
     module_function
 
@@ -17,7 +18,10 @@ module Webvas
         x, y = coordinates(event, width:, height:)
         name = { "pointerdown" => :mouse_press, "pointerup" => :mouse_release, "pointermove" => :mouse_move }.fetch(type)
         data = { x:, y:, modifiers: modifiers(event) }
-        data[:button] = BUTTONS.fetch(event.fetch("button", 0), event.fetch("button", 0)) unless type == "pointermove"
+        unless type == "pointermove"
+          button = event.fetch("button", 0)
+          data = data.merge(button: BUTTONS.fetch(button, button), button_name: BUTTON_NAMES[button])
+        end
         RBGL::GUI::Event.new(name, **data)
       when "keydown", "keyup"
         name = type == "keydown" ? :key_press : :key_release

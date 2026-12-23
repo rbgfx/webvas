@@ -51,7 +51,7 @@ The official runtime is built with these gems already included. A runtime URL ca
 
 Create an `RBGL::GUI::Window` with `Webvas::Backend.new`, then call `Webvas.run(window)` with a frame block. The block receives the RBGL context and delta time. `Webvas.run` reuses one animation callback, closes the window on stop or error, and reports exceptions through the bridge.
 
-`Webvas::Backend` accepts `width`, `height`, `canvas`, `title`, and `pixelated`. Canvas drawing dimensions set render resolution; CSS scales its display. Pointer coordinates are mapped from CSS pixels to render pixels. Focus the canvas to send keyboard input. A held key sends no `:key_release` after the canvas loses focus, so clear held-key state on `:blur`:
+`Webvas::Backend` accepts `width`, `height`, `canvas`, `title`, and `pixelated`. Canvas drawing dimensions set render resolution; CSS scales its display. Pointer coordinates are mapped from CSS pixels to render pixels. Mouse button events carry `:button_name`, which is `:left`, `:middle`, or `:right`. Focus the canvas to send keyboard input. A held key sends no `:key_release` after the canvas loses focus, so clear held-key state on `:blur`:
 
 ~~~ruby
 window.on(:blur) { held_keys.clear }
@@ -98,7 +98,33 @@ pattern.fill_rect(8, 8, 16, 16, [240, 120, 80, 255])
 Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { skew: [1.0, 0.0, 0.4, 1.0], pattern: pattern })
 ~~~
 
-The values are sent once, when the shader starts.
+Pass a block to change uniforms while the shader runs, for example with the mouse. The block receives the input events of each frame, and returns the uniforms to change, or `nil`:
+
+~~~ruby
+require "rlsl"
+require "webvas"
+
+wgsl = RLSL.to_wgsl(:lamp) do
+  uniforms do
+    vec2 :pointer
+    vec3 :tint
+  end
+  fragment do |frag_coord, resolution, u|
+    position = vec2(u.pointer.x, resolution.y - 1.0 - u.pointer.y)
+    u.tint * smoothstep(120.0, 0.0, length(frag_coord - position))
+  end
+end
+
+tints = { left: [1.0, 0.6, 0.2], right: [0.3, 0.6, 1.0] }
+Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { tint: tints[:left] }) do |events|
+  events.each_with_object({}) do |event, changed|
+    changed[:pointer] = [event[:x], event[:y]] if event.type == :mouse_move
+    changed[:tint] = tints[event[:button_name]] if event.type == :mouse_press && tints.key?(event[:button_name])
+  end
+end
+~~~
+
+Event coordinates start at the top of the canvas, and `frag_coord` starts at the bottom. Images cannot change while the shader runs.
 
 ## CLI
 

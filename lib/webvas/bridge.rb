@@ -18,8 +18,16 @@ module Webvas
       @api.present(handle, Base64.strict_encode64(bytes), width, height)
     end
 
-    def run_shader(selector, wgsl, uniforms)
-      @api.runShader(selector, wgsl, JSON.generate(uniforms.transform_values { |value| uniform_value(value) }))
+    def run_shader(selector, wgsl, uniforms, before_frame = nil)
+      @api.runShader(selector, wgsl, uniforms_json(uniforms), before_frame)
+    end
+
+    def update_shader(handle, uniforms)
+      @api.updateShader(handle, uniforms_json(uniforms))
+    end
+
+    def canvas_size(handle)
+      JSON.parse(@api.canvasSize(handle).to_s)
     end
 
     def events(handle)
@@ -43,6 +51,10 @@ module Webvas
     end
 
     private
+
+    def uniforms_json(uniforms)
+      JSON.generate(uniforms.transform_values { |value| uniform_value(value) })
+    end
 
     def uniform_value(value)
       return value unless %i[width height bytes].all? { |attribute| value.respond_to?(attribute) }
