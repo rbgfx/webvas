@@ -83,6 +83,7 @@ module Webvas
 
       server = Server.new(root, host: options[:host], port: options[:port])
       out.puts "Serving #{root} at http://#{options[:host]}:#{server.port}"
+      out.flush
       server.start
       0
     ensure
@@ -133,6 +134,7 @@ module Webvas
         index = index.gsub("__WEBVAS_LOADER__", "#{CDN}/loader.js")
           .gsub("__WEBVAS_RUNTIME__", "#{CDN}/assets/webvas.wasm")
       end
+      copy_linked_files(source, index, destination)
       index = index.gsub("<!-- webvas:dev -->", "")
       File.write(File.join(destination, "index.html"), index)
       out.puts "Built #{destination} (#{options[:runtime]} runtime)"
@@ -149,6 +151,20 @@ module Webvas
       end
     end
     private_class_method :copy_assets
+
+    # Files that index.html names, such as a style sheet, which `serve` finds next to it.
+    def self.copy_linked_files(source, html, destination)
+      html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten.uniq.each do |link|
+        path = File.expand_path(File.join(source, URI::RFC2396_PARSER.unescape(link)))
+        next unless File.file?(path) && File.realpath(path) == path && path.start_with?(source + File::SEPARATOR)
+        next if path.start_with?(File.join(source, "assets", ""))
+
+        target = File.join(destination, path.delete_prefix(source))
+        FileUtils.mkdir_p(File.dirname(target))
+        FileUtils.cp(path, target)
+      end
+    end
+    private_class_method :copy_linked_files
 
     def self.build_custom_runtime(source, assets)
       gemfile = File.join(source, "Gemfile")

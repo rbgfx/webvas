@@ -46,6 +46,34 @@ class WebvasCliTest < Test::Unit::TestCase
     end
   end
 
+  def test_build_copies_the_files_that_the_page_names
+    Dir.mktmpdir do |directory|
+      source = File.join(directory, "project")
+      FileUtils.mkdir_p(File.join(source, "images"))
+      File.write(File.join(directory, "outside.css"), "outside")
+      File.symlink(File.join(directory, "outside.css"), File.join(source, "linked.css"))
+      File.write(File.join(source, "style.css"), "old")
+      File.write(File.join(source, "notes.txt"), "private")
+      File.write(File.join(source, "images", "my icon.png"), "icon")
+      File.write(File.join(source, "app.rb"), "puts :ready")
+      File.write(File.join(source, "index.html"), <<~HTML)
+        <link rel="stylesheet" href="./style.css?v=2"><link rel="stylesheet" href="linked.css">
+        <link rel="stylesheet" href="../outside.css"><a href="https://example.com/notes.txt">Notes</a>
+        <img src='images/my%20icon.png'><a href="#top">Top</a><a href="missing.html">Missing</a>
+      HTML
+
+      2.times do |build|
+        File.write(File.join(source, "style.css"), "build #{build}")
+        assert_equal 0, Webvas::CLI.run(["build", "--root", source], out: StringIO.new, err: StringIO.new)
+      end
+
+      built = Dir.glob("**/*", base: File.join(source, "dist")).select { |name| File.file?(File.join(source, "dist", name)) }
+      assert_equal ["app.rb", "images/my icon.png", "index.html", "style.css"], built.sort
+      assert_equal "build 1", File.read(File.join(source, "dist", "style.css"))
+      assert_equal ["outside.css", "project"], Dir.children(directory).sort
+    end
+  end
+
   def test_build_rejects_output_symlinked_to_the_project
     Dir.mktmpdir do |directory|
       File.write(File.join(directory, "index.html"), "original")
