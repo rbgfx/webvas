@@ -143,6 +143,10 @@ class WebvasCliTest < Test::Unit::TestCase
         assert_include http_get(server.port, "/linked/secret.txt"), "404 Not Found"
         assert_include http_request(server.port, "POST", "/runtime.wasm"), "405 Method Not Allowed"
         assert_include http_get(server.port, "/%"), "400 Bad Request"
+        assert_include http_get(server.port, "mailto:x"), "400 Bad Request"
+        assert_include http_get(server.port, "data:x"), "400 Bad Request"
+        assert_include http_get(server.port, "/index.html/child"), "404 Not Found"
+        assert_include http_get(server.port, "/#{'a' * 300}"), "404 Not Found"
       ensure
         server&.close
         thread&.join(1)
@@ -164,6 +168,28 @@ class WebvasCliTest < Test::Unit::TestCase
       assert_equal "data: reload\n", Timeout.timeout(5) { socket.gets }
     ensure
       socket&.close
+      server&.close
+      thread&.join(1)
+    end
+  end
+
+  def test_server_stops_watching_files_when_the_browser_leaves
+    Dir.mktmpdir do |directory|
+      server = Webvas::CLI::Server.new(directory, host: "127.0.0.1", port: 0)
+      thread = Thread.new { server.start }
+      existing = Thread.list
+      sockets = Array.new(3) do
+        TCPSocket.new("127.0.0.1", server.port).tap do |socket|
+          socket.write("GET /__webvas/events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+          nil until socket.gets == ": connected\n"
+        end
+      end
+      watchers = Thread.list - existing
+      assert_equal 3, watchers.length
+
+      sockets.each(&:close)
+      assert_equal(watchers, watchers.select { |watcher| watcher.join(5) })
+    ensure
       server&.close
       thread&.join(1)
     end

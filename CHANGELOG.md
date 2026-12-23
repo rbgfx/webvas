@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Stop the `webvas serve` file watcher when a page reloads or closes, and answer malformed request targets with 400 or 404 instead of dropping the connection.
+
 ## [0.3.2] - 2026-09-26
 
 ### Fixed

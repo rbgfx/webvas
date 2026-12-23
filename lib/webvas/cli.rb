@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "io/wait"
 require "optparse"
 require "socket"
 require "uri"
@@ -230,6 +231,7 @@ module Webvas
       def start
         loop do
           socket = @listener.accept
+          @threads.select!(&:alive?)
           @threads << Thread.new(socket) { |client| handle(client) }
         end
       rescue IOError, Errno::EBADF
@@ -256,6 +258,8 @@ module Webvas
         return response(socket, 400, "text/plain; charset=utf-8", "Bad request") unless target
 
         uri = URI.parse(target)
+        return response(socket, 400, "text/plain; charset=utf-8", "Bad request") unless uri.path
+
         return events(socket) if uri.path == "/__webvas/events"
         return response(socket, 200, "text/javascript; charset=utf-8", LIVE_SCRIPT) if uri.path == "/__webvas/live.js"
 
@@ -266,7 +270,7 @@ module Webvas
           body = body.sub("<!-- webvas:dev -->", '<script src="/__webvas/live.js"></script>')
         end
         response(socket, 200, CONTENT_TYPES.fetch(File.extname(file), "application/octet-stream"), body)
-      rescue URI::InvalidURIError, ArgumentError
+      rescue URI::Error, ArgumentError
         response(socket, 400, "text/plain; charset=utf-8", "Bad request")
       rescue IOError, SystemCallError
         nil
@@ -289,7 +293,7 @@ module Webvas
         return unless File.file?(real)
 
         real
-      rescue Errno::ENOENT, Errno::EACCES
+      rescue Errno::ENOENT, Errno::EACCES, Errno::ENOTDIR, Errno::ENAMETOOLONG, Errno::ELOOP
         nil
       end
 
@@ -306,8 +310,8 @@ module Webvas
       def events(socket)
         previous = signature
         socket.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nX-Content-Type-Options: nosniff\r\n\r\n: connected\n\n")
-        loop do
-          sleep 0.5
+        # An event source never sends a body, so a readable socket means the browser left.
+        until socket.wait_readable(0.5)
           current = signature
           if current != previous
             socket.write("data: reload\n\n")
