@@ -68,6 +68,35 @@ Webvas.run(window) { |context, _delta| context.clear(color: Larb::Color.from_hex
   await expect.poll(() => pixelAt(page, 5, 5)).toEqual([49, 95, 88, 255]);
 });
 
+async function openEmbedded(page, source) {
+  await page.route("**/embedded.html", route => route.fulfill({ contentType: "text/html", body: `<!doctype html>
+<body style="height:4000px"><canvas id="screen" width="320" height="240"></canvas>
+<script type="text/ruby" data-webvas data-canvas="#screen" src="./app.rb"></script>
+<script src="./loader.js" data-runtime="./assets/webvas.wasm"></script></body>` }));
+  await page.route("**/app.rb", route => route.fulfill({ contentType: "text/plain", body: source }));
+  await page.goto("/embedded.html");
+}
+
+test("embedded pages show where a sketch failed", async ({ page }) => {
+  await openEmbedded(page, `require "gesso"
+Gesso.run(width: 320, height: 240, runner: :web) do
+  draw do
+    missing_call
+  end
+end`);
+  const status = page.getByRole("status");
+  await expect(status).toContainText("missing_call", { timeout: 120_000 });
+  await expect(status).toContainText("eval:4:");
+  await expect(status).not.toContainText("/bundle/gems");
+});
+
+test("syntax errors contain no terminal escape sequences", async ({ page }) => {
+  await openEmbedded(page, "x = [1,\nend\n");
+  const status = page.getByRole("status");
+  await expect(status).toContainText("SyntaxError", { timeout: 120_000 });
+  expect(await status.textContent()).not.toContain("\u001b");
+});
+
 test("records frame measurements without screenshot polling", async ({ page }) => {
   await page.goto("/");
   await page.selectOption("#mode", "rbgl");

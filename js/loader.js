@@ -24,6 +24,11 @@
     return response.text();
   }
 
+  // Ruby colors syntax errors with terminal escape sequences.
+  function plainText(text) {
+    return (text || "").replace(/\x1b\[[\d;]*m/g, "");
+  }
+
   function dispose(selector, replaceCanvas) {
     const old = sessions.get(selector);
     if (!old) return;
@@ -52,8 +57,9 @@
       canvas.insertAdjacentElement("afterend", status);
     }
     const report = detail => {
-      if (onStatus) onStatus(detail);
-      else status.textContent = detail.message || "";
+      if (onStatus) return onStatus(detail);
+      const sketchLines = (detail.backtrace || "").split("\n").filter(line => line.startsWith("eval:"));
+      status.textContent = [detail.message || "", ...sketchLines].join("\n");
     };
     report({ state: "loading", message: "Loading Ruby runtime…" });
     if (canvas.tabIndex < 0) canvas.tabIndex = 0;
@@ -77,7 +83,7 @@
         URL.revokeObjectURL(workerBlobUrl);
         worker.postMessage({ type: "webvas:run", source });
       } else if (message.type === "webvas:started") report({ state: "running", message: "Ruby sketch is running" });
-      else if (message.type === "webvas:error") report({ state: "error", message: message.message || "Ruby sketch failed", backtrace: message.backtrace || "" });
+      else if (message.type === "webvas:error") report({ state: "error", message: plainText(message.message) || "Ruby sketch failed", backtrace: plainText(message.backtrace) });
       else if (message.type === "webvas:metrics") report({ state: "metrics", ...message });
       else if (message.type === "webvas:pixelated" && message.selector === selector) {
         const enabled = message.enabled === true || message.enabled === "true";
