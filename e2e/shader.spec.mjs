@@ -253,3 +253,13 @@ end`);
   await page.locator("#screen").press("c");
   await expect(page.locator("#status")).toContainText("Uniform picture must be an image");
 });
+
+test("runs every RLSL example of the playground", async ({ gpuPage: page }) => {
+  await page.selectOption("#mode", "rlsl");
+  const names = await page.locator("#example option").allTextContents();
+  for (const name of names.slice(1)) {
+    await page.selectOption("#example", { label: name });
+    const source = await page.locator("#editor").inputValue();
+    expect(new Set(await draw(page, source)).size, name).toBeGreaterThan(1);
+  }
+});

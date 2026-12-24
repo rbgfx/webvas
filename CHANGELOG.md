@@ -8,6 +8,7 @@
 - Pass matrix and texture uniforms to RLSL shaders with `Webvas.run_shader(shader, uniforms: ...)`. A texture is any object with `width`, `height`, and RGBA `bytes`, such as a `Tessel::Image`.
 - Change uniforms while a shader runs by passing a block to `Webvas.run_shader`. It receives the input events of each frame.
 - Change a texture while a shader runs: the block of `Webvas.run_shader` can return an image. Webvas sends it to the GPU only when its size or pixels change.
+- Add playground examples for shaders that follow the mouse and keyboard and for a texture that you can paint on.
 - Send `:button_name` (`:left`, `:middle`, or `:right`) with mouse button events, as RBGL's other backends do. `Window#mouse_down?(:left)` needs it.
 
 ### Changed
@@ -19,6 +20,7 @@
 
 ### Fixed
 
+- Keep the keyboard focus on the playground's **Run** button, name the canvas for screen readers, and stop announcing the frame rate every second.
 - Run RLSL sketches. Every one, including the playground's RLSL examples, failed with "Block source location not available".
 - Draw shaders that use no uniforms, which stayed black, and report WebGPU errors that happen while drawing.
 - Draw on the display's animation frames. A fixed 16.7 ms timer used to follow every frame, so slow sketches ran slower than necessary.

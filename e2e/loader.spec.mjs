@@ -205,3 +205,16 @@ test("Ruby errors are rendered as text and highlight their source line", async (
   await expect.poll(() => page.locator("#editor").evaluate(editor => editor.value.slice(editor.selectionStart, editor.selectionEnd)))
     .toContain('raise "<img src=x onerror=alert(1)>"');
 });
+
+test("the keyboard focus stays on Run, and screen readers find the canvas but not every measurement", async ({ page }) => {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Run" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute("aria-disabled", "false");
+  await expect(page.getByRole("application", { name: "Ruby sketch canvas" })).toBeVisible();
+  await expect(page.locator("#metrics")).not.toHaveAttribute("aria-live");
+});

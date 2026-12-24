@@ -30,7 +30,7 @@
       select { padding: 0 32px 0 10px; }
       button { padding: 0 13px; cursor: pointer; }
       button:hover { border-color: #758675; }
-      button:disabled { opacity: .55; cursor: wait; }
+      button[aria-disabled="true"] { opacity: .55; cursor: wait; }
       button.primary { border-color: var(--accent); background: var(--accent); color: #1a120e; font-weight: 700; }
       button.primary:hover { background: #ff946b; }
       #editor { display: block; width: 100%; min-height: 520px; resize: vertical; padding: 18px; border: 0; outline: none; background: #131715; color: #e7e9e2; font: 14px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -78,9 +78,9 @@
         </section>
         <section class="panel preview" aria-label="Sketch preview">
           <div class="preview-head"><h2>Canvas</h2><span>320 × 240</span></div>
-          <canvas id="screen" width="320" height="240" tabindex="0" aria-label="Ruby sketch canvas"></canvas>
+          <canvas id="screen" width="320" height="240" tabindex="0" role="application" aria-label="Ruby sketch canvas"></canvas>
           <output id="status" role="status" aria-live="polite">Choose an example and press Run.</output>
-          <p id="metrics" role="note" aria-live="polite"></p>
+          <p id="metrics" role="note"></p>
           <pre id="backtrace" hidden></pre>
           <p class="security">Ruby runs in a worker, not a security sandbox. Sketches can use browser APIs and network access allowed by this page’s policy. Inspect shared code before running it; Webvas does not store cookies or send source to a Webvas service.</p>
           <input id="share-url" type="url" aria-label="Share URL" readonly hidden>

@@ -15,6 +15,11 @@ function setStatus(message, state = "") {
   status.dataset.state = state;
 }
 
+// A disabled button would lose the keyboard focus on every run.
+function setLoading(loading) {
+  runButton.setAttribute("aria-disabled", String(loading));
+}
+
 function selectMode(source) {
   if (/require\s+["']rlsl/.test(source) || /RLSL\.to_wgsl/.test(source)) return "rlsl";
   if (/require\s+["']gesso/.test(source) || /Gesso\.run/.test(source)) return "gesso";
@@ -57,7 +62,7 @@ async function run() {
   metrics.textContent = "";
   try {
     validateSource(editor.value);
-    runButton.disabled = true;
+    setLoading(true);
     setStatus("Starting a fresh Ruby worker…", "loading");
     if (!globalThis.WebvasPlayground) throw new Error("Webvas loader is unavailable.");
     await WebvasPlayground.run(editor.value, {
@@ -68,11 +73,11 @@ async function run() {
           metrics.textContent = `${detail.frames} frames · ${detail.fps.toFixed(1)} fps · ${detail.averagePresentMs.toFixed(2)} ms present/dispatch`;
         } else if (detail.state === "error") showError(detail);
         else setStatus(detail.message || "", detail.state);
-        runButton.disabled = detail.state === "loading";
+        setLoading(detail.state === "loading");
       }
     });
   } catch (error) {
-    runButton.disabled = false;
+    setLoading(false);
     showError({ message: error.message || String(error) });
   }
 }
@@ -146,7 +151,7 @@ function download() {
     const payload = JSON.stringify({ source: editor.value }).replaceAll("<", "\\u003c");
     const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Webvas sketch</title><style>body{margin:2rem auto;max-width:760px;padding:0 1rem;background:#101312;color:#e7e9e2;font:16px/1.5 system-ui}canvas{display:block;width:min(100%,640px);height:auto;aspect-ratio:4/3;background:#101827;image-rendering:pixelated}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
-<body><h1>Webvas sketch</h1><canvas id="screen" width="320" height="240" aria-label="Ruby sketch"></canvas><output role="status" aria-live="polite">Loading Ruby runtime…</output><script type="application/json" data-webvas-source data-canvas="#screen">${payload}</script><script data-webvas-loader src="${loaderUrl}" data-runtime="${runtime}"></script></body></html>`;
+<body><h1>Webvas sketch</h1><canvas id="screen" width="320" height="240" role="application" aria-label="Ruby sketch"></canvas><output role="status" aria-live="polite">Loading Ruby runtime…</output><script type="application/json" data-webvas-source data-canvas="#screen">${payload}</script><script data-webvas-loader src="${loaderUrl}" data-runtime="${runtime}"></script></body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -178,7 +183,9 @@ async function restoreShare() {
 mode.addEventListener("change", showExamples);
 example.addEventListener("change", useExample);
 editor.addEventListener("input", () => { example.value = ""; });
-runButton.addEventListener("click", run);
+runButton.addEventListener("click", () => {
+  if (runButton.getAttribute("aria-disabled") !== "true") run();
+});
 document.querySelector("#share").addEventListener("click", share);
 document.querySelector("#download").addEventListener("click", download);
 editor.addEventListener("keydown", event => {
