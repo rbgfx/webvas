@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Save the current frame as a PNG and record the canvas as a video with the playground's **Save PNG** and **Record** buttons.
+
 ### Fixed
 
 - Run sketches in Firefox. The playground, downloaded pages, and projects from `webvas new` failed there with "error loading dynamically imported module", because Firefox applies `worker-src` to the second file of the Ruby WASM library. Webvas now loads the library as one file. Existing pages that use the hosted loader need no change.

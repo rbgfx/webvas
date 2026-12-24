@@ -78,7 +78,8 @@
     const workerBlobUrl = URL.createObjectURL(new Blob([await response.text()], { type: "text/javascript" }));
     const worker = new Worker(workerBlobUrl, { type: "module", name: "webvas" });
     const listeners = [];
-    const session = { canvas, worker, workerBlobUrl, listeners };
+    const snapshots = [];
+    const session = { canvas, worker, workerBlobUrl, listeners, snapshots };
     sessions.set(selector, session);
 
     const listen = (target, type, callback, options) => {
@@ -99,6 +100,7 @@
         canvas.dataset.pixelated = String(enabled);
         canvas.style.imageRendering = enabled ? "pixelated" : "auto";
       } else if (message.type === "webvas:drawn" && message.selector === selector) redoLayout(canvas);
+      else if (message.type === "webvas:snapshot") snapshots.shift()?.(message.image || null);
     });
     listen(worker, "error", event => {
       URL.revokeObjectURL(workerBlobUrl);
@@ -154,7 +156,16 @@
 
   globalThis.WebvasPlayground = {
     run,
-    stop(canvas = "#screen") { dispose(canvas, true); }
+    stop(canvas = "#screen") { dispose(canvas, true); },
+    // Resolves to the current frame as a PNG blob, or to null if no sketch is drawing.
+    snapshot(canvas = "#screen") {
+      const session = sessions.get(canvas);
+      if (!session) return Promise.resolve(null);
+      return new Promise(resolve => {
+        session.snapshots.push(resolve);
+        session.worker.postMessage({ type: "webvas:snapshot" });
+      });
+    }
   };
 
   const startEmbedded = () => {

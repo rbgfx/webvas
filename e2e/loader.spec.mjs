@@ -207,6 +207,48 @@ test("Ruby errors are rendered as text and highlight their source line", async (
     .toContain('raise "<img src=x onerror=alert(1)>"');
 });
 
+async function download(page, button) {
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: button }).click();
+  const file = await downloaded;
+  return { name: file.suggestedFilename(), bytes: [...await readFile(await file.path())] };
+}
+
+test("saves the current frame as a PNG in the resolution of the sketch", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Save PNG" }).click();
+  await expect(page.locator("#status")).toHaveText("Run a sketch first.");
+  await page.locator("#editor").fill(`require "webvas"
+window = RBGL::GUI::Window.new(width: 40, height: 30, backend: Webvas::Backend.new(width: 40, height: 30))
+Webvas.run(window) { |context, _delta| context.clear(color: Larb::Color.from_hex("#123456")) }`);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect.poll(() => pixelAt(page, 5, 5), { timeout: 120_000 }).toEqual([18, 52, 86, 255]);
+
+  const { name, bytes } = await download(page, "Save PNG");
+  expect(name).toBe("webvas-sketch.png");
+  expect(await page.evaluate(async bytes => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [image.width, image.height, ...context.getImageData(20, 15, 1, 1).data];
+  }, bytes)).toEqual([40, 30, 18, 52, 86, 255]);
+});
+
+test("records the canvas as a video, also when the next run ends the recording", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator("#metrics")).toContainText("60 frames", { timeout: 120_000 });
+  for (const button of ["Stop recording", "Run"]) {
+    await page.getByRole("button", { name: "Record" }).click();
+    await page.waitForTimeout(500);
+    const { name, bytes } = await download(page, button);
+    expect(name).toMatch(/^webvas-sketch\.(webm|mp4)$/);
+    expect(bytes.length).toBeGreaterThan(1000);
+    await expect(page.getByRole("button", { name: "Record" })).toBeVisible();
+  }
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+});
+
 test("the keyboard focus stays on Run, and screen readers find the canvas but not every measurement", async ({ page }) => {
   await page.goto("/");
   const button = page.getByRole("button", { name: "Run" });

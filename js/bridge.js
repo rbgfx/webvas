@@ -85,7 +85,7 @@
     };
     checkImages(uniforms, imageNames);
     const handle = {
-      id: nextId++, canvas, events: pendingEvents.splice(0),
+      id: nextId++, canvas, events: pendingEvents.splice(0), snapshots: [],
       update(values) {
         const changedImages = imageNames.filter(name => uniformValue(values, name) !== undefined);
         checkImages(values, changedImages);
@@ -161,6 +161,8 @@
             // The browser shows the first frame after its callback returns, so the second one announces it.
             drawnFrames += 1;
             if (drawnFrames === 2) globalThis.postMessage({ type: "webvas:drawn", selector });
+            // The pixels of a WebGPU canvas are only readable in the task that draws them.
+            handle.snapshots.splice(0).forEach(resolve => resolve(canvas.convertToBlob()));
             metricDispatchMs += performance.now() - started;
             metricFrames += 1;
             if (metricFrames === 60) {
@@ -265,6 +267,13 @@
         return;
       }
       for (const handle of canvases.values()) queue(handle, event);
+    },
+
+    // Resolves to the current frame as a PNG, or to null if nothing is drawing.
+    async snapshot() {
+      const handle = [...canvases.values()].at(-1);
+      if (!handle) return null;
+      return handle.snapshots ? new Promise(resolve => handle.snapshots.push(resolve)) : handle.canvas.convertToBlob();
     },
 
     resize(id, width, height) {

@@ -8,7 +8,10 @@ const status = document.querySelector("#status");
 const metrics = document.querySelector("#metrics");
 const backtrace = document.querySelector("#backtrace");
 const shareUrl = document.querySelector("#share-url");
+const recordButton = document.querySelector("#record");
 const sourceLimit = 32768;
+let drawing = false;
+let recorder;
 
 function setStatus(message, state = "") {
   status.textContent = message;
@@ -60,6 +63,8 @@ async function run() {
   backtrace.textContent = "";
   backtrace.hidden = true;
   metrics.textContent = "";
+  stopRecording();
+  drawing = false;
   try {
     validateSource(editor.value);
     setLoading(true);
@@ -73,6 +78,7 @@ async function run() {
           metrics.textContent = `${detail.frames} frames · ${detail.fps.toFixed(1)} fps · ${detail.averagePresentMs.toFixed(2)} ms present/dispatch`;
         } else if (detail.state === "error") showError(detail);
         else setStatus(detail.message || "", detail.state);
+        if (detail.state !== "metrics") drawing = detail.state === "running";
         setLoading(detail.state === "loading");
       }
     });
@@ -142,6 +148,15 @@ async function share() {
   }
 }
 
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function download() {
   try {
     validateSource(editor.value);
@@ -152,13 +167,47 @@ function download() {
     const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Webvas sketch</title><style>body{margin:2rem auto;max-width:760px;padding:0 1rem;background:#101312;color:#e7e9e2;font:16px/1.5 system-ui}canvas{display:block;width:min(100%,640px);height:auto;aspect-ratio:4/3;background:#101827;image-rendering:pixelated}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
 <body><h1>Webvas sketch</h1><canvas id="screen" width="320" height="240" role="application" aria-label="Ruby sketch"></canvas><output role="status" aria-live="polite">Loading Ruby runtime…</output><script type="application/json" data-webvas-source data-canvas="#screen">${payload}</script><script data-webvas-loader src="${loaderUrl}" data-runtime="${runtime}"></script></body></html>`;
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "webvas-sketch.html";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile(new Blob([html], { type: "text/html;charset=utf-8" }), "webvas-sketch.html");
     setStatus("Single HTML downloaded. It loads the Ruby runtime from its configured URL.");
+  } catch (error) {
+    showError({ message: error.message || String(error) });
+  }
+}
+
+async function savePng() {
+  try {
+    const image = await WebvasPlayground.snapshot();
+    if (!image) throw new Error("Run a sketch first.");
+    saveFile(image, "webvas-sketch.png");
+    setStatus("PNG downloaded.");
+  } catch (error) {
+    showError({ message: error.message || String(error) });
+  }
+}
+
+function stopRecording() {
+  if (recorder?.state === "recording") recorder.stop();
+}
+
+function record() {
+  if (recorder?.state === "recording") return stopRecording();
+  try {
+    if (!drawing) throw new Error("Run a sketch first.");
+    // Every run replaces the canvas.
+    const canvas = document.querySelector("#screen");
+    const type = globalThis.MediaRecorder && ["video/webm", "video/mp4"].find(name => MediaRecorder.isTypeSupported(name));
+    if (!type || !canvas.captureStream) throw new Error("This browser cannot record the canvas.");
+    const parts = [];
+    recorder = new MediaRecorder(canvas.captureStream(), { mimeType: type });
+    recorder.addEventListener("dataavailable", event => parts.push(event.data));
+    recorder.addEventListener("stop", () => {
+      recordButton.textContent = "Record";
+      saveFile(new Blob(parts, { type }), `webvas-sketch.${type.slice("video/".length)}`);
+      setStatus("Video downloaded.");
+    });
+    recorder.start();
+    recordButton.textContent = "Stop recording";
+    setStatus("Recording the canvas…");
   } catch (error) {
     showError({ message: error.message || String(error) });
   }
@@ -188,6 +237,8 @@ runButton.addEventListener("click", () => {
 });
 document.querySelector("#share").addEventListener("click", share);
 document.querySelector("#download").addEventListener("click", download);
+document.querySelector("#save-png").addEventListener("click", savePng);
+recordButton.addEventListener("click", record);
 editor.addEventListener("keydown", event => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();

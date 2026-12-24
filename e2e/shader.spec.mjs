@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const webgpu = "--enable-unsafe-webgpu";
 const software = [webgpu, "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"];
@@ -253,6 +254,23 @@ end`);
   await expect.poll(colors).toEqual(["ff0000"]);
   await page.locator("#screen").press("c");
   await expect(page.locator("#status")).toContainText("Uniform picture must be an image");
+});
+
+test("saves the current frame of a shader as a PNG", async ({ gpuPage: page }) => {
+  await draw(page, `require "rlsl"
+require "webvas"
+wgsl = RLSL.to_wgsl(:flat) { fragment { |frag_coord, resolution, u| vec3(0.2, 0.4, 0.6) } }
+Webvas.run_shader(Webvas::Shader.new(wgsl))`);
+  test.skip(hiddenPages.has(page), "This browser does not draw on the canvas.");
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save PNG" }).click();
+  const bytes = [...await readFile(await (await downloaded).path())];
+  expect(await page.evaluate(async bytes => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [image.width, image.height, ...context.getImageData(9, 9, 1, 1).data];
+  }, bytes)).toEqual([320, 240, 51, 102, 153, 255]);
 });
 
 test("runs every RLSL example of the playground", async ({ gpuPage: page }) => {

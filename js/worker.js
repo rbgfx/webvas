@@ -62,6 +62,8 @@ globalThis.addEventListener("message", async event => {
     } else if (message?.type === "webvas:input") {
       if (globalThis.WebvasBridge) globalThis.WebvasBridge.pushEvent(message.event);
       else if (pendingEvents.length < 2048) pendingEvents.push(message.event);
+    } else if (message?.type === "webvas:snapshot") {
+      send("snapshot", { image: await globalThis.WebvasBridge?.snapshot() });
     } else if (message?.type === "webvas:run" && vm && !busy && typeof message.source === "string") {
       if (new TextEncoder().encode(message.source).length > 32768) throw new Error("Source exceeds 32 KB.");
       busy = true;

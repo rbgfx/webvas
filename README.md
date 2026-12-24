@@ -153,6 +153,8 @@ webvas build -o dist
 
 Open the [Webvas playground](https://rbgfx.github.io/webvas/). Choose a mode and example, edit the Ruby, then press **Run** or **Ctrl/Cmd + Enter**. Each run starts a fresh worker and canvas. **Share** compresses the source with `CompressionStream` into the URL fragment; **Download HTML** embeds the source as escaped JSON and keeps the runtime on its CDN URL.
 
+**Save PNG** downloads the current frame in the resolution of the sketch. **Record** starts a video of the canvas, and **Stop recording** downloads it, as WebM or, in browsers that cannot write WebM, as MP4.
+
 ## Security and limitations
 
 - Ruby runs in a worker, but the worker is not a security sandbox. Sketches can call browser APIs and make network requests allowed by the page's Content Security Policy. Inspect shared code before running it.
