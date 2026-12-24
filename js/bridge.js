@@ -186,6 +186,31 @@
     handle.events.push(event);
   }
 
+  function present(id, readPixels, width, height) {
+    const handle = canvases.get(id);
+    if (!handle) throw new Error("Canvas backend is closed");
+    const started = performance.now();
+    const { canvas, context } = handle;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const pixels = readPixels();
+    if (pixels.length !== width * height * 4) throw new Error("RGBA frame size mismatch");
+    context.putImageData(new ImageData(pixels, width, height), 0, 0);
+    handle.metricFrames += 1;
+    handle.metricPresentMs += performance.now() - started;
+    if (handle.metricFrames === 60) {
+      const elapsed = performance.now() - handle.metricStart;
+      globalThis.postMessage({ type: "webvas:metrics", frames: handle.metricFrames, elapsedMs: elapsed,
+        fps: handle.metricFrames * 1000 / elapsed, averagePresentMs: handle.metricPresentMs / handle.metricFrames });
+      handle.metricStart = performance.now();
+      handle.metricFrames = 0;
+      handle.metricPresentMs = 0;
+    }
+    return true;
+  }
+
   globalThis.WebvasBridge = {
     attach(selector, width, height, pixelated) {
       const canvas = globalThis.WebvasCanvases[selector];
@@ -201,28 +226,13 @@
     },
 
     present(id, encoded, width, height) {
-      const handle = canvases.get(id);
-      if (!handle) throw new Error("Canvas backend is closed");
-      const started = performance.now();
-      const { canvas, context } = handle;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      const bytes = decodeBase64(encoded);
-      if (bytes.length !== width * height * 4) throw new Error("RGBA frame size mismatch");
-      context.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), width, height), 0, 0);
-      handle.metricFrames += 1;
-      handle.metricPresentMs += performance.now() - started;
-      if (handle.metricFrames === 60) {
-        const elapsed = performance.now() - handle.metricStart;
-        globalThis.postMessage({ type: "webvas:metrics", frames: handle.metricFrames, elapsedMs: elapsed,
-          fps: handle.metricFrames * 1000 / elapsed, averagePresentMs: handle.metricPresentMs / handle.metricFrames });
-        handle.metricStart = performance.now();
-        handle.metricFrames = 0;
-        handle.metricPresentMs = 0;
-      }
-      return true;
+      return present(id, () => new Uint8ClampedArray(decodeBase64(encoded).buffer), width, height);
+    },
+
+    // Adds presentMemory, which reads a frame where Ruby keeps it instead of decoding a copy.
+    useMemory(memory) {
+      this.presentMemory = (id, address, length, width, height) =>
+        present(id, () => new Uint8ClampedArray(memory.buffer, address, length), width, height);
     },
 
     runShader(selector, wgsl, uniforms, beforeFrame) {

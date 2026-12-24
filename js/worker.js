@@ -40,7 +40,9 @@ globalThis.addEventListener("message", async event => {
       const streams = response.headers.get("Content-Type")?.startsWith("application/wasm");
       const module = await (streams ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then(WebAssembly.compile));
       send("loading", { message: "Starting Ruby and graphics libraries…" });
-      ({ vm } = await DefaultRubyVM(module));
+      const ruby = await DefaultRubyVM(module);
+      vm = ruby.vm;
+      if (ruby.instance?.exports.memory) globalThis.WebvasBridge.useMemory(ruby.instance.exports.memory);
       send("ready");
     } else if (message?.type === "webvas:input") {
       if (globalThis.WebvasBridge) globalThis.WebvasBridge.pushEvent(message.event);

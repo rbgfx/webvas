@@ -161,7 +161,7 @@ Open the [Webvas playground](https://rbgfx.github.io/webvas/). Choose a mode and
 - The `js` gem evaluates Ruby-to-JavaScript bridge code, so the playground policy requires `unsafe-eval` and `wasm-unsafe-eval`. This weakens script restrictions; use a dedicated origin for untrusted sketches.
 - The 0.3.0 candidate was verified locally in Chromium 153 on macOS arm64. Firefox, Safari, and mobile browsers are not verified; the software renderer needs `OffscreenCanvas` and module workers, and RLSL also needs WebGPU.
 - Blocking loops and `sleep` stop browser frame progress. WebAssembly threads and compiling native extensions in the browser are unsupported.
-- Ruby source is limited to 32 KiB. RGBA frames use base64 transfer; a 320×240 frame is 307,200 bytes before encoding.
+- Ruby source is limited to 32 KiB. Textures use base64 transfer, and so do frames if a page loads a `worker.js` without access to Ruby's memory.
 - RLSL mode requires WebGPU; RBGL and Gesso modes use the software renderer.
 
 See [browser security notes](docs/security.md) and [runtime/performance records](docs/performance.md).

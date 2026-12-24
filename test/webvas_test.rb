@@ -149,6 +149,14 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal [:runShader, "#screen", "fn main() {}", '{"time":1}', nil], api.calls.last
   end
 
+  def test_bridge_passes_the_address_of_a_frame_if_the_page_can_read_memory
+    api = Class.new(FakeAPI) { def presentMemory(*args) = (@calls << args; true) }.new
+    pixels = "\x01\x00\x03\xff".b * 100
+
+    Webvas::Bridge.new(api:).present(4, pixels, 10, 10)
+    assert_equal [4, [pixels].pack("p").unpack1("J"), 400, 10, 10], api.calls.last
+  end
+
   def test_bridge_sends_shader_images_as_rgba
     api = FakeAPI.new
     bridge = Webvas::Bridge.new(api:)

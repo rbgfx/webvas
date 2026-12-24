@@ -46,3 +46,14 @@ Recorded 2026-12-24. `rbwasm build` leaves DWARF sections in the runtime, and `s
 | Page load to first frame at 20 Mbit/s (median of 3) | 8.0 s | 5.1 s |
 | Page load to first frame at 50 Mbit/s (median of 5) | 3.5 s | 2.3 s |
 | Page load to first frame without a limit (median of 5) | 0.60 s | 0.53 s |
+
+## Frames from Ruby's memory
+
+Recorded 2026-12-24 with the 0.3.0 candidate runtime in headless Chromium on macOS arm64. The bridge used to encode each frame as base64 in Ruby and decode it in JavaScript. It now passes the address of the pixels, and JavaScript reads them from the WebAssembly memory. The times are medians of 120 frames, and include events, drawing, and the copy to the canvas.
+
+| Playground example | base64 | Memory |
+|---|---:|---:|
+| Pointer, 320×240 | 0.7 ms | 0.3 ms |
+| Pointer, 800×600 | 2.6 ms | 0.6 ms |
+| Bubbles, 320×240 | 15.0 ms | 14.7 ms |
+| Bubbles, 800×600 | 17.4 ms | 15.3 ms |

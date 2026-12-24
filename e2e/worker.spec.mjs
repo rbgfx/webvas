@@ -64,5 +64,12 @@ test("draws the same frame with and without the native base64 decoder", async ()
     context.WebvasBridge.present(id, encoded, 32, 8);
     expect([...drawn[0].data]).toEqual([...bytes]);
     expect(() => context.WebvasBridge.present(id, encoded, 32, 9)).toThrow("RGBA frame size mismatch");
+
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    new Uint8Array(memory.buffer).set(bytes, 100);
+    context.WebvasBridge.useMemory(memory);
+    context.WebvasBridge.presentMemory(id, 100, bytes.length, 32, 8);
+    expect([...drawn[1].data]).toEqual([...bytes]);
+    expect(() => context.WebvasBridge.presentMemory(id, 100, bytes.length, 32, 9)).toThrow("RGBA frame size mismatch");
   }
 });

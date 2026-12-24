@@ -8,6 +8,8 @@ module Webvas
     def initialize(api: nil)
       require "js" unless api
       @api = api || JS.global[:WebvasBridge]
+      # Pages can load a bridge that is older than this runtime.
+      @reads_memory = @api.respond_to?(:presentMemory)
     end
 
     def attach(selector, width, height, pixelated:)
@@ -15,7 +17,9 @@ module Webvas
     end
 
     def present(handle, bytes, width, height)
-      @api.present(handle, Base64.strict_encode64(bytes), width, height)
+      return @api.present(handle, Base64.strict_encode64(bytes), width, height) unless @reads_memory
+
+      @api.presentMemory(handle, [bytes].pack("p").unpack1("J"), bytes.bytesize, width, height)
     end
 
     def run_shader(selector, wgsl, uniforms, before_frame = nil)
