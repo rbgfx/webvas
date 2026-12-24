@@ -185,6 +185,12 @@ npx playwright install chromium
 npm run test:browser
 ~~~
 
+If the runtime build fails in Ruby's `openssl` extension on a Mac, Homebrew's `openssl` is probably version 4, which Ruby 4.0 does not support. Install `openssl@3`, and start the `rbwasm build` command with this variable:
+
+~~~sh
+PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+~~~
+
 `npm run test:browser` uses Chromium. To test Firefox and WebKit too, install them with `npx playwright install firefox webkit` and run `npm run test:browser:all`.
 
 ## License
