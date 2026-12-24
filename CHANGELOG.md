@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Download 39% less before the first run. The playground's runtime and `webvas build --runtime custom` no longer contain debugging data, which browsers do not read.
 - Compile the Ruby runtime while it downloads, and start repeated runs sooner.
 - Copy frames to the canvas about three times as fast in browsers with `Uint8Array.fromBase64`.
 

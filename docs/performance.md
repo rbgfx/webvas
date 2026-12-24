@@ -34,3 +34,15 @@ These are single-run local diagnostics, not CI performance thresholds. The Gesso
 The one-minute process RSS sample includes Chromium and WebAssembly memory. V8 heap usage returned to the same value after forced garbage collection, but this does not identify the RSS increase as a leak or show WebAssembly linear memory separately. The browser exposes no supported view of that WASM memory in this setup; treat the result as a baseline for later comparisons.
 
 The Gesso sample ran about 6.5× faster on CRuby in this comparison. These single runs are indicative only; they are not a stable benchmark or a guarantee for other sketches.
+
+## Runtime without debugging data
+
+Recorded 2026-12-24. `rbwasm build` leaves DWARF sections in the runtime, and `script/build_site` and `webvas build --runtime custom` now remove them. Both columns use the 0.3.0 candidate and the Quick start sketch from the README, with an empty cache in headless Chromium on macOS arm64. A local server sent the files at a fixed rate, the runtime with gzip. The Ruby WASM library came from its CDN.
+
+| Measure | With debugging data | Without |
+|---|---:|---:|
+| Runtime size | 62,100,858 bytes | 41,298,574 bytes |
+| gzip size | 18,836,805 bytes | 11,546,742 bytes |
+| Page load to first frame at 20 Mbit/s (median of 3) | 8.0 s | 5.1 s |
+| Page load to first frame at 50 Mbit/s (median of 5) | 3.5 s | 2.3 s |
+| Page load to first frame without a limit (median of 5) | 0.60 s | 0.53 s |

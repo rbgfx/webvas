@@ -3,6 +3,7 @@
 
 require "fileutils"
 require "zlib"
+require_relative "../lib/webvas/cli"
 
 root = File.expand_path("..", __dir__)
 destination = File.expand_path(ARGV.fetch(0, File.join(root, "public")))
@@ -14,8 +15,8 @@ FileUtils.cp_r(File.join(root, "site"), destination)
 %w[bridge.js loader.js worker.js].each { |file| FileUtils.cp(File.join(root, "js", file), destination) }
 assets = File.join(destination, "assets")
 FileUtils.mkdir_p(assets)
-FileUtils.cp(wasm, File.join(assets, "webvas.wasm"))
+runtime = Webvas::CLI.strip_debug_sections(File.binread(wasm))
+File.binwrite(File.join(assets, "webvas.wasm"), runtime)
 
-raw_size = File.size(wasm)
-compressed_size = Zlib::Deflate.deflate(File.binread(wasm), Zlib::BEST_COMPRESSION).bytesize
-puts "Webvas runtime: #{raw_size} bytes (#{compressed_size} deflate bytes)"
+compressed_size = Zlib::Deflate.deflate(runtime, Zlib::BEST_COMPRESSION).bytesize
+puts "Webvas runtime: #{runtime.bytesize} bytes (#{compressed_size} deflate bytes)"

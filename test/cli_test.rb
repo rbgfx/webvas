@@ -131,6 +131,17 @@ class WebvasCliTest < Test::Unit::TestCase
     end
   end
 
+  def test_strips_only_the_debug_sections_of_a_runtime
+    header = "\0asm\1\0\0\0".b
+    code = "\x0a\x82\x01".b + ("c" * 130)
+    names = "\0\x07\x04name".b + "ab"
+    debug_info = "\0\x8c\x01\x0b.debug_info".b + ("d" * 128)
+    debug_line = "\0\x0c\x0b.debug_line".b
+
+    assert_equal header + code + names, Webvas::CLI.strip_debug_sections(header + debug_info + code + debug_line + names)
+    assert_equal header, Webvas::CLI.strip_debug_sections(header)
+  end
+
   def test_serve_command_binds_configured_root_and_closes_cleanly
     Dir.mktmpdir do |directory|
       File.write(File.join(directory, "index.html"), "ready")

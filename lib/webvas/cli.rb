@@ -182,8 +182,42 @@ module Webvas
       command.concat(["-o", File.join(assets, "webvas.wasm")])
       success = Dir.chdir(source) { system({ "BUNDLE_GEMFILE" => gemfile }, *command) }
       raise Error, "Custom runtime build failed. Install the project's bundle and check rbwasm." unless success
+      runtime = File.join(assets, "webvas.wasm")
+      File.binwrite(runtime, strip_debug_sections(File.binread(runtime)))
     end
     private_class_method :build_custom_runtime
+
+    # Drops the debugging data that rbwasm leaves in, a third of the download. Browsers never read it.
+    def self.strip_debug_sections(wasm)
+      stripped = wasm.byteslice(0, 8)
+      position = 8
+      while position < wasm.bytesize
+        size, content = read_leb128(wasm, position + 1)
+        section_end = content + size
+        stripped << wasm.byteslice(position, section_end - position) unless debug_section?(wasm, position, content)
+        position = section_end
+      end
+      stripped
+    end
+
+    def self.debug_section?(wasm, position, content)
+      return false unless wasm.getbyte(position).zero?
+
+      size, name = read_leb128(wasm, content)
+      wasm.byteslice(name, size).start_with?(".debug")
+    end
+    private_class_method :debug_section?
+
+    def self.read_leb128(bytes, position)
+      value = 0
+      0.step(by: 7) do |shift|
+        byte = bytes.getbyte(position)
+        position += 1
+        value |= (byte & 0x7f) << shift
+        return value, position if byte < 0x80
+      end
+    end
+    private_class_method :read_leb128
 
     def self.project_html
       <<~HTML
