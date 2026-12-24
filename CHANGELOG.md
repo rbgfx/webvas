@@ -7,6 +7,7 @@
 - Send `:focus` and `:blur` events when the canvas gains or loses keyboard focus.
 - Pass matrix and texture uniforms to RLSL shaders with `Webvas.run_shader(shader, uniforms: ...)`. A texture is any object with `width`, `height`, and RGBA `bytes`, such as a `Tessel::Image`.
 - Change uniforms while a shader runs by passing a block to `Webvas.run_shader`. It receives the input events of each frame.
+- Change a texture while a shader runs: the block of `Webvas.run_shader` can return an image. Webvas sends it to the GPU only when its size or pixels change.
 - Send `:button_name` (`:left`, `:middle`, or `:right`) with mouse button events, as RBGL's other backends do. `Window#mouse_down?(:left)` needs it.
 
 ### Changed

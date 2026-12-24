@@ -191,6 +191,25 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal [:showError, "the block of run_shader must return a Hash of uniforms or nil, got Array"], api.calls.last.first(2)
   end
 
+  def test_run_shader_sends_images_only_when_they_change
+    api = FakeAPI.new
+    image = Struct.new(:width, :height, :bytes).new(1, 1, "\1\2\3\4".b)
+    Webvas.run_shader(Webvas::Shader.new("wgsl"), uniforms: { "tint" => image }, bridge: Webvas::Bridge.new(api:)) do
+      { tint: image }
+    end
+    before_frame = api.calls.last.last
+    sent = -> { api.calls.drop(1).map { |call| JSON.parse(call.last)["tint"]["rgba"].unpack1("m").bytes } }
+
+    before_frame.call
+    assert_equal [], sent.call
+    image.bytes.setbyte(0, 9)
+    2.times { before_frame.call }
+    assert_equal [[9, 2, 3, 4]], sent.call
+    image.bytes = "\5\6\7\x08".b
+    2.times { before_frame.call }
+    assert_equal [[9, 2, 3, 4], [5, 6, 7, 8]], sent.call
+  end
+
   def test_scheduler_reuses_one_animation_callback
     window = FakeWindow.new(results: [true, false])
     scheduler = FakeScheduler.new

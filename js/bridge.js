@@ -42,10 +42,15 @@
     return bytes;
   }
 
-  function createTexture(device, { width, height, rgba }) {
-    const texture = device.createTexture({
-      size: [width, height], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
-    });
+  // Returns the previous texture with new pixels if the size is the same.
+  function uploadImage(device, { width, height, rgba }, previous) {
+    let texture = previous;
+    if (texture?.width !== width || texture.height !== height) {
+      texture?.destroy();
+      texture = device.createTexture({
+        size: [width, height], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+      });
+    }
     device.queue.writeTexture({ texture }, decodeBase64(rgba), { bytesPerRow: width * 4 }, [width, height]);
     return texture;
   }
@@ -72,15 +77,20 @@
     };
     checkMatrices(uniforms);
     const textures = textureBindings(wgsl);
-    const missing = textures.find(({ name, sampler }) => !sampler && !uniformValue(uniforms, name)?.rgba);
-    if (missing) throw new Error(`Uniform ${missing.name} must be an image`);
+    const imageNames = textures.filter(({ sampler }) => !sampler).map(({ name }) => name);
+    const checkImages = (values, names) => {
+      const missing = names.find(name => !uniformValue(values, name)?.rgba);
+      if (missing) throw new Error(`Uniform ${missing} must be an image`);
+    };
+    checkImages(uniforms, imageNames);
     const handle = {
       id: nextId++, canvas, events: pendingEvents.splice(0),
       update(values) {
-        const texture = textures.find(({ name, sampler }) => !sampler && uniformValue(values, name) !== undefined);
-        if (texture) throw new Error(`Uniform ${texture.name} is an image, which cannot change while the shader runs`);
+        const changedImages = imageNames.filter(name => uniformValue(values, name) !== undefined);
+        checkImages(values, changedImages);
         checkMatrices({ ...uniforms, ...values });
         Object.assign(uniforms, values);
+        changedImages.forEach(name => handle.upload?.(name));
       }
     };
     canvases.set(handle.id, handle);
@@ -110,12 +120,10 @@
           globalThis.WebvasBridge.showError(event.error.message, "");
         }, { once: true });
         const buffer = device.createBuffer({ size: layout.size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        const textureEntries = textures.map(({ binding, name, sampler }) => ({
-          binding,
-          resource: sampler
-            ? device.createSampler({ magFilter: "linear", minFilter: "linear" })
-            : createTexture(device, uniformValue(uniforms, name)).createView()
-        }));
+        const images = new Map();
+        handle.upload = name => images.set(name, uploadImage(device, uniformValue(uniforms, name), images.get(name)));
+        imageNames.forEach(handle.upload);
+        const linear = device.createSampler({ magFilter: "linear", minFilter: "linear" });
         const draw = () => {
           try {
             beforeFrame?.();
@@ -139,7 +147,7 @@
               entries: [
                 { binding: 0, resource: { buffer } },
                 { binding: 1, resource: context.getCurrentTexture().createView() },
-                ...textureEntries
+                ...textures.map(({ binding, name, sampler }) => ({ binding, resource: sampler ? linear : images.get(name).createView() }))
               ]
             });
             const encoder = device.createCommandEncoder();

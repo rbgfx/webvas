@@ -11,6 +11,7 @@ module Webvas
   end
 
   class Bridge
+    def self.image?: (untyped value) -> bool
     def initialize: (?api: untyped) -> void
     def attach: (String selector, Integer width, Integer height, pixelated: bool) -> untyped
     def present: (untyped handle, String bytes, Integer width, Integer height) -> untyped

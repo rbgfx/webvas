@@ -124,7 +124,18 @@ Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { tint: tints[:left] }) do
 end
 ~~~
 
-Event coordinates start at the top of the canvas, and `frag_coord` starts at the bottom. Images cannot change while the shader runs.
+Event coordinates start at the top of the canvas, and `frag_coord` starts at the bottom.
+
+The block can also return an image, for example to paint on a texture. You can return the same image in every frame: Webvas sends it to the GPU only when its size or pixels change.
+
+~~~ruby
+Webvas.run_shader(shader, uniforms: { picture: picture }) do |events|
+  events.each do |event|
+    picture.fill_rect(event[:x], event[:y], 4, 4, [240, 120, 80, 255]) if event.type == :mouse_press
+  end
+  { picture: picture }
+end
+~~~
 
 ## CLI
 

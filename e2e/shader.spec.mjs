@@ -223,3 +223,33 @@ end`);
   await canvas.press("a");
   await expect(page.locator("#status")).toHaveText("stopped by a key");
 });
+
+test("changes a texture while the shader runs", async ({ gpuPage: page }) => {
+  await draw(page, `require "rlsl"
+require "tessel"
+require "webvas"
+wgsl = RLSL.to_wgsl(:picture) do
+  uniforms { sampler2D :picture }
+  fragment { |frag_coord, resolution, u| texture(u.picture, vec2(0.5, 0.5)).rgb }
+end
+picture = Tessel::Image.new(2, 2, fill: [255, 0, 0, 255])
+Webvas.run_shader(Webvas::Shader.new(wgsl), uniforms: { picture: picture }) do |events|
+  events.each do |event|
+    next unless event.type == :key_press
+    case event[:key]
+    when :a then picture.fill_rect(0, 0, 2, 2, [0, 255, 0, 255])
+    when :b then picture = Tessel::Image.new(3, 1, fill: [0, 0, 255, 255])
+    when :c then picture = 1
+    end
+  end
+  { picture: picture }
+end`);
+  const colors = async () => [...new Set(await pixels(page, "#screen"))];
+  await expect.poll(colors).toEqual(["0000ff"]);
+  await page.locator("#screen").press("a");
+  await expect.poll(colors).toEqual(["00ff00"]);
+  await page.locator("#screen").press("b");
+  await expect.poll(colors).toEqual(["ff0000"]);
+  await page.locator("#screen").press("c");
+  await expect(page.locator("#status")).toContainText("Uniform picture must be an image");
+});

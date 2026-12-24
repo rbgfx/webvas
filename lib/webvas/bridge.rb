@@ -50,6 +50,10 @@ module Webvas
       @api.showError(String(message), Array(backtrace).join("\n"))
     end
 
+    def self.image?(value)
+      %i[width height bytes].all? { |attribute| value.respond_to?(attribute) }
+    end
+
     private
 
     def uniforms_json(uniforms)
@@ -57,7 +61,7 @@ module Webvas
     end
 
     def uniform_value(value)
-      return value unless %i[width height bytes].all? { |attribute| value.respond_to?(attribute) }
+      return value unless self.class.image?(value)
 
       width, height, bytes = value.width, value.height, value.bytes
       raise ArgumentError, "a texture needs 4 bytes for each pixel" unless bytes.bytesize == width * height * 4

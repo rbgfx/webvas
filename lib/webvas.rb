@@ -43,21 +43,38 @@ module Webvas
 
     bridge ||= Bridge.new
     handle = nil
-    before_frame = proc { update_shader(handle, bridge, &update) } if update
+    sent_images = {}
+    without_sent_images(uniforms, sent_images)
+    before_frame = proc { update_shader(handle, bridge, sent_images, &update) } if update
     handle = bridge.run_shader(shader.canvas, shader.wgsl, uniforms, before_frame)
   end
 
-  def self.update_shader(handle, bridge)
+  def self.update_shader(handle, bridge, sent_images)
     width, height = bridge.canvas_size(handle)
     changed = yield(Input.translate(bridge.events(handle), width:, height:))
     unless changed.nil? || changed.is_a?(Hash)
       raise TypeError, "the block of run_shader must return a Hash of uniforms or nil, got #{changed.class}"
     end
 
-    bridge.update_shader(handle, changed) unless changed.nil? || changed.empty?
+    changed = without_sent_images(changed || {}, sent_images)
+    bridge.update_shader(handle, changed) unless changed.empty?
   rescue StandardError => error
     bridge.close(handle)
     bridge.show_error(error.message, error.backtrace || [])
   end
   private_class_method :update_shader
+
+  # A block can return the same image in every frame and draw on it in some of them.
+  def self.without_sent_images(uniforms, sent_images)
+    uniforms.reject do |name, value|
+      next unless Bridge.image?(value)
+
+      image = [value.width, value.height, value.bytes]
+      next true if sent_images[name.to_s] == image
+
+      sent_images[name.to_s] = [*image.first(2), value.bytes.dup]
+      false
+    end
+  end
+  private_class_method :without_sent_images
 end
