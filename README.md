@@ -136,7 +136,7 @@ webvas serve
 webvas build -o dist
 ~~~
 
-`serve` binds to `127.0.0.1:8000`, serves `.wasm` as `application/wasm`, and reloads when project files change. Use `--host`, `--port`, or `--root` to change its defaults. `build` writes a static site that loads the official runtime. It copies `app.rb`, the files that `index.html` names, and the `assets` directory. Put files that only the sketch or a style sheet loads in `assets`. A sketch is one Ruby file, because the browser runtime cannot `require` other files of the project. To bundle a custom runtime, add `ruby_wasm` and `js` to the project's `Gemfile`, install it, then run `webvas build --runtime custom`; the project's bundle is passed to `rbwasm build`.
+`serve` binds to `127.0.0.1:8000`, serves `.wasm` as `application/wasm`, and reloads when project files change. Use `--host`, `--port`, or `--root` to change its defaults. It hides `build`, `dist`, `node_modules`, `tmp`, and `vendor`, except files there that `index.html` names. To look at a built page, run `webvas serve --root dist`. `build` writes a static site that loads the official runtime. It copies `app.rb`, the files that `index.html` names, and the `assets` directory. Put files that only the sketch or a style sheet loads in `assets`. A sketch is one Ruby file, because the browser runtime cannot `require` other files of the project. To bundle a custom runtime, add `ruby_wasm` and `js` to the project's `Gemfile`, install it, then run `webvas build --runtime custom`; the project's bundle is passed to `rbwasm build`.
 
 ## Playground
 

@@ -182,6 +182,56 @@ class WebvasCliTest < Test::Unit::TestCase
     end
   end
 
+  def test_server_hides_tool_folders_except_files_that_the_page_names
+    Dir.mktmpdir(".webvas") do |directory|
+      File.write(File.join(directory, "index.html"), '<script src="./vendor/chart.js?v=2"></script>')
+      %w[build dist node_modules tmp vendor assets/build].each do |folder|
+        FileUtils.mkdir_p(File.join(directory, folder))
+        File.write(File.join(directory, folder, "index.html"), "content of #{folder}")
+      end
+      File.write(File.join(directory, "vendor", "chart.js"), "chart")
+      server = Webvas::CLI::Server.new(directory, host: "127.0.0.1", port: 0)
+      thread = Thread.new { server.start }
+
+      %w[build dist node_modules tmp vendor].each do |folder|
+        ["/#{folder}/index.html", "/#{folder}/", "/#{folder}", "/%2F#{folder}/index.html"].each do |path|
+          assert_include http_get(server.port, path), "404 Not Found", path
+        end
+      end
+      assert_include http_get(server.port, "/"), "./vendor/chart.js"
+      assert_include http_get(server.port, "/assets/build/index.html"), "content of assets/build"
+      assert_include http_get(server.port, "/vendor/chart.js"), "\r\n\r\nchart"
+    ensure
+      server&.close
+      thread&.join(1)
+    end
+  end
+
+  def test_server_reads_no_file_outside_the_project
+    Dir.mktmpdir do |parent|
+      directory = File.join(parent, "project")
+      Dir.mkdir(directory)
+      Dir.mkdir("#{directory}-private")
+      secret = File.join("#{directory}-private", "secret.txt")
+      File.write(secret, "secret")
+      File.symlink(secret, File.join(directory, "secret.txt"))
+      server = Webvas::CLI::Server.new(directory, host: "127.0.0.1", port: 0)
+      thread = Thread.new { server.start }
+      encoded = secret.gsub("/", "%2F")
+
+      [
+        "/../project-private/secret.txt", "/%2e%2e/project-private/secret.txt", "/..%2Fproject-private%2Fsecret.txt",
+        "/x/%2e%2e/%2e%2e/project-private/secret.txt", "/%2F#{encoded}", "/#{encoded}", "//#{secret}",
+        "http://localhost/#{encoded}", "/~/", "/~root/", "/secret.txt"
+      ].each do |path|
+        assert_match(%r{\AHTTP/1\.1 40[04] }, http_get(server.port, path), path)
+      end
+    ensure
+      server&.close
+      thread&.join(1)
+    end
+  end
+
   def test_server_reloads_after_a_file_changes
     Dir.mktmpdir do |directory|
       File.write(File.join(directory, "app.rb"), "first")

@@ -152,11 +152,16 @@ module Webvas
     end
     private_class_method :copy_assets
 
-    # Files that index.html names, such as a style sheet, which `serve` finds next to it.
+    # Files that index.html names, such as a style sheet.
+    def self.linked_files(source, html)
+      links = html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten.uniq
+      links.map { |link| File.expand_path(File.join(source, URI::RFC2396_PARSER.unescape(link))) }.select do |path|
+        File.file?(path) && File.realpath(path) == path && path.start_with?(source + File::SEPARATOR)
+      end
+    end
+
     def self.copy_linked_files(source, html, destination)
-      html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten.uniq.each do |link|
-        path = File.expand_path(File.join(source, URI::RFC2396_PARSER.unescape(link)))
-        next unless File.file?(path) && File.realpath(path) == path && path.start_with?(source + File::SEPARATOR)
+      linked_files(source, html).each do |path|
         next if path.start_with?(File.join(source, "assets", ""))
 
         target = File.join(destination, path.delete_prefix(source))
@@ -235,6 +240,9 @@ module Webvas
     private_class_method :project_gemfile
 
     class Server
+      # Tool folders and build output at the top of the project.
+      HIDDEN = %w[build dist node_modules tmp vendor].freeze
+
       attr_reader :port
 
       def initialize(root, host:, port:)
@@ -297,11 +305,10 @@ module Webvas
       def safe_file(path)
         decoded = URI::RFC2396_PARSER.unescape(path)
         return if decoded.include?("\0")
-        parts = decoded.split("/")
-        return if parts.any? { |part| part.start_with?(".") }
-        return if %w[.bundle build dist node_modules tmp vendor].include?(parts.first)
+        return if decoded.split("/").any? { |part| part.start_with?(".") }
         candidate = File.expand_path(decoded.delete_prefix("/"), @root)
         return unless candidate.start_with?("#{@root}#{File::SEPARATOR}") || candidate == @root
+        return if hidden?(candidate.delete_prefix(@root).delete_prefix("/")) && !linked?(candidate)
 
         candidate = File.join(candidate, "index.html") if File.directory?(candidate)
         real = File.realpath(candidate)
@@ -313,10 +320,20 @@ module Webvas
         nil
       end
 
+      def hidden?(name)
+        parts = name.split("/")
+        HIDDEN.include?(parts.first) || parts.any? { |part| part.start_with?(".") }
+      end
+
+      # `build` copies these files from any folder, so `serve` has to show them too.
+      def linked?(path)
+        index = File.join(@root, "index.html")
+        File.file?(index) && CLI.linked_files(@root, File.read(index, encoding: "UTF-8").scrub).include?(path)
+      end
+
       def signature
-        hidden = %w[.bundle build dist node_modules tmp vendor]
         Dir.glob("**/*", File::FNM_DOTMATCH, base: @root).filter_map do |name|
-          next if name == "." || name == ".." || name.split("/").any? { |part| hidden.include?(part) || part.start_with?(".") }
+          next if hidden?(name)
           path = File.join(@root, name)
           stat = File.stat(path) rescue next
           [name, stat.mtime.to_f, stat.size] if stat.file?

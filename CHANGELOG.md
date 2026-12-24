@@ -24,6 +24,7 @@
 - Keep arrow, page, Home, and End keys from scrolling the page while the canvas has focus.
 - Report Caps Lock and keypad keys with RBGL's portable names, and letter keys with non-ASCII or dead-key input as their physical letter. A sketch that compared the keypad's 1 with `:"1"`, or Caps Lock with `:capslock`, has to use the names `:keypad_one` and `:caps_lock`.
 - Copy the files that `index.html` names, such as a style sheet, in `webvas build`. They were missing from the built page, although `webvas serve` showed them.
+- Hide the project's `build`, `dist`, `node_modules`, `tmp`, and `vendor` folders in `webvas serve`, which was the intent since 0.3.1. Files there that `index.html` names are still served, as `webvas build` copies them. To look at a built page, run `webvas serve --root dist`.
 - Print the address of `webvas serve` at once when its output goes to a file or a pipe.
 - Stop the `webvas serve` file watcher when a page reloads or closes, and answer malformed request targets with 400 or 404 instead of dropping the connection.
 
