@@ -29,6 +29,14 @@
     return (text || "").replace(/\x1b\[[\d;]*m/g, "");
   }
 
+  // WebKit keeps a canvas blank that a worker draws with WebGPU until its layout is created again.
+  function redoLayout(canvas) {
+    const display = canvas.style.display;
+    canvas.style.display = "none";
+    canvas.getBoundingClientRect();
+    canvas.style.display = display;
+  }
+
   function dispose(selector, replaceCanvas) {
     const old = sessions.get(selector);
     if (!old) return;
@@ -90,7 +98,7 @@
         const enabled = message.enabled === true || message.enabled === "true";
         canvas.dataset.pixelated = String(enabled);
         canvas.style.imageRendering = enabled ? "pixelated" : "auto";
-      }
+      } else if (message.type === "webvas:drawn" && message.selector === selector) redoLayout(canvas);
     });
     listen(worker, "error", event => {
       URL.revokeObjectURL(workerBlobUrl);

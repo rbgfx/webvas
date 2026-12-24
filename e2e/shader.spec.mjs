@@ -1,13 +1,13 @@
 import { test as base, expect } from "@playwright/test";
 
-// The headless shell that Playwright runs by default cannot show WebGPU canvases.
-const channel = "chromium";
 const webgpu = "--enable-unsafe-webgpu";
 const software = [webgpu, "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"];
+// The headless shell that Playwright runs by default cannot show WebGPU canvases.
+const chromium = args => ({ channel: "chromium", args });
 const adapters = {
-  "graphics card": [webgpu],
-  "SwiftShader": software,
-  "SwiftShader with Vulkan": [...software, "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--disable-vulkan-surface"]
+  "graphics card": chromium([webgpu]),
+  "SwiftShader": chromium(software),
+  "SwiftShader with Vulkan": chromium([...software, "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--disable-vulkan-surface"])
 };
 const blankCanvas = "blank canvas";
 const hiddenPages = new WeakSet();
@@ -86,10 +86,11 @@ async function findFailure(browser, url) {
 // Uses the first adapter that shows canvases, or else the first one that can compute.
 // The output tells which one it is, because reports only count skipped tests.
 const test = base.extend({
-  gpu: [async ({ playwright }, use, workerInfo) => {
+  gpu: [async ({ playwright, browserName, launchOptions }, use, workerInfo) => {
+    const choices = browserName === "chromium" ? adapters : { [browserName]: launchOptions };
     const failures = {};
     const launch = async (name, callback) => {
-      const browser = await playwright.chromium.launch({ channel, args: adapters[name] });
+      const browser = await playwright[browserName].launch(choices[name]);
       try {
         return await callback(browser);
       } finally {
@@ -101,7 +102,7 @@ const test = base.extend({
       console.log(`WebGPU tests use ${name ? `${name}${hidden ? " without a canvas" : ""}` : "no adapter"}. Failed: ${skipped}`);
       return name ? launch(name, browser => use({ browser, hidden })) : use({ skipped });
     };
-    for (const name of Object.keys(adapters)) {
+    for (const name of Object.keys(choices)) {
       const failure = await launch(name, browser => findFailure(browser, workerInfo.project.use.baseURL))
         .catch(error => error.message.split("\n")[0]);
       if (!failure) return run(name, false);

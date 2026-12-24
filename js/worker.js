@@ -22,6 +22,19 @@ globalThis.window = {
 };
 globalThis.requestAnimationFrame ||= callback => globalThis.window.requestAnimationFrame(callback);
 
+// RLSL reads shader blocks from their source file, which Ruby calls "eval" here.
+// Ruby shows the stack of a JavaScript error, which contains the message only in Chromium.
+const prelude = `
+require "js"
+File.write("eval", JS.global[:WebvasSource].to_s)
+JS::Error.prepend(Module.new do
+  def message
+    stack = super
+    stack.include?(@exception.to_s) ? stack : "#{@exception}\\n#{stack}"
+  end
+end)
+`;
+
 function send(type, payload = {}) {
   globalThis.postMessage({ type: "webvas:" + type, ...payload });
 }
@@ -34,7 +47,9 @@ globalThis.addEventListener("message", async event => {
       globalThis.WebvasCanvases = { [message.selector]: message.canvas };
       pendingEvents.splice(0).forEach(input => globalThis.WebvasBridge.pushEvent(input));
       send("loading", { message: "Downloading the Ruby drawing machine…" });
-      const { DefaultRubyVM } = await import("https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser/+esm");
+      // The module build imports a second file, which Firefox checks against worker-src instead of script-src.
+      await import("https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser.umd.js");
+      const { DefaultRubyVM } = globalThis["ruby-wasm-wasi"];
       const response = await fetch(message.wasmUrl, { credentials: "omit" });
       if (!response.ok) throw new Error("Ruby runtime download failed: " + response.status);
       const streams = response.headers.get("Content-Type")?.startsWith("application/wasm");
@@ -50,9 +65,8 @@ globalThis.addEventListener("message", async event => {
     } else if (message?.type === "webvas:run" && vm && !busy && typeof message.source === "string") {
       if (new TextEncoder().encode(message.source).length > 32768) throw new Error("Source exceeds 32 KB.");
       busy = true;
-      // RLSL reads shader blocks from their source file, which Ruby calls "eval" here.
       globalThis.WebvasSource = message.source;
-      vm.eval('require "js"; File.write("eval", JS.global[:WebvasSource].to_s)');
+      vm.eval(prelude);
       vm.eval(message.source);
       send("started");
       busy = false;

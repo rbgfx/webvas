@@ -97,7 +97,8 @@ test("syntax errors contain no terminal escape sequences", async ({ page }) => {
   expect(await status.textContent()).not.toContain("\u001b");
 });
 
-test("touch drags reach the sketch instead of scrolling the page", async ({ browser, baseURL }) => {
+test("touch drags reach the sketch instead of scrolling the page", async ({ browser, baseURL, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright sends touch drags only through Chromium's debugging protocol");
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 400, height: 500 } });
   const page = await context.newPage();
   await openEmbedded(page, "nil");

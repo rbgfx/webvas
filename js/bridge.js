@@ -65,6 +65,7 @@
     let metricFrames = 0;
     let metricStart = startTime;
     let metricDispatchMs = 0;
+    let drawnFrames = 0;
     const uniforms = JSON.parse(initialUniforms);
     const layout = uniformLayout(wgsl);
     const checkMatrices = values => {
@@ -157,6 +158,9 @@
             pass.dispatchWorkgroups(Math.ceil(canvas.width / 8), Math.ceil(canvas.height / 8));
             pass.end();
             device.queue.submit([encoder.finish()]);
+            // The browser shows the first frame after its callback returns, so the second one announces it.
+            drawnFrames += 1;
+            if (drawnFrames === 2) globalThis.postMessage({ type: "webvas:drawn", selector });
             metricDispatchMs += performance.now() - started;
             metricFrames += 1;
             if (metricFrames === 60) {

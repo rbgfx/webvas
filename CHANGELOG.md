@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Run sketches in Firefox. The playground, downloaded pages, and projects from `webvas new` failed there with "error loading dynamically imported module", because Firefox applies `worker-src` to the second file of the Ruby WASM library. Webvas now loads the library as one file. Existing pages that use the hosted loader need no change.
+- Show RLSL sketches in WebKit, the engine of Safari, where the canvas stayed blank.
+- Show the message of JavaScript errors in Firefox and WebKit, such as "Uniform tint must be an image". Only the stack appeared there.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

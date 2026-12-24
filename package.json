@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:browser": "playwright test",
-    "test:browser:performance": "playwright test --grep 'frame measurements'"
+    "test:browser": "playwright test --project=chromium",
+    "test:browser:all": "playwright test",
+    "test:browser:performance": "playwright test --project=chromium --grep 'frame measurements'"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0"

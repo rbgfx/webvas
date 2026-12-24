@@ -159,7 +159,7 @@ Open the [Webvas playground](https://rbgfx.github.io/webvas/). Choose a mode and
 - Webvas does not set cookies, store source, or send code to a Webvas service. The GitHub Pages project URL shares the `rbgfx.github.io` origin; a dedicated hostname requires a separate hosting or domain decision.
 - Runtime downloads omit browser credentials. Pages need to allow the chosen loader, worker, and runtime in their Content Security Policy.
 - The `js` gem evaluates Ruby-to-JavaScript bridge code, so the playground policy requires `unsafe-eval` and `wasm-unsafe-eval`. This weakens script restrictions; use a dedicated origin for untrusted sketches.
-- The 0.3.0 candidate was verified locally in Chromium 153 on macOS arm64. Firefox, Safari, and mobile browsers are not verified; the software renderer needs `OffscreenCanvas` and module workers, and RLSL also needs WebGPU.
+- The browser tests pass in headless Chromium 153, Firefox 159, and WebKit 26.6, the engine of Safari, on macOS arm64. The headless Firefox has no WebGPU adapter, so RLSL sketches are not verified there. Safari itself and mobile browsers are not verified. The software renderer needs `OffscreenCanvas` and module workers, and RLSL also needs WebGPU.
 - Blocking loops and `sleep` stop browser frame progress. WebAssembly threads and compiling native extensions in the browser are unsupported.
 - Ruby source is limited to 32 KiB. Textures use base64 transfer, and so do frames if a page loads a `worker.js` without access to Ruby's memory.
 - RLSL mode requires WebGPU; RBGL and Gesso modes use the software renderer.
@@ -168,7 +168,7 @@ See [browser security notes](docs/security.md) and [runtime/performance records]
 
 ## Development
 
-The repository expects adjacent checkouts of Larb, RBGL, Tessel, Gesso, Glyphic, and RLSL. Ruby unit tests run under CRuby; the browser integration tests use Chromium and the locally built runtime.
+The repository expects adjacent checkouts of Larb, RBGL, Tessel, Gesso, Glyphic, and RLSL. Ruby unit tests run under CRuby; the browser integration tests use the locally built runtime.
 
 ~~~sh
 bundle install
@@ -182,6 +182,8 @@ npm ci
 npx playwright install chromium
 npm run test:browser
 ~~~
+
+`npm run test:browser` uses Chromium. To test Firefox and WebKit too, install them with `npx playwright install firefox webkit` and run `npm run test:browser:all`.
 
 ## License
 
