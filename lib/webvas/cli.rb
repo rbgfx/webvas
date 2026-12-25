@@ -18,6 +18,9 @@ module Webvas
       ".jpg" => "image/jpeg", ".jpeg" => "image/jpeg", ".gif" => "image/gif",
       ".rb" => "text/plain; charset=utf-8", ".txt" => "text/plain; charset=utf-8"
     }.freeze
+    # The folder in the memory of the browser runtime that holds the files of a sketch.
+    SKETCH = "/sketch"
+    REQUIRE_RELATIVE = /^([ \t]*)require_relative[ (][ \t]*(["'])([^"'#\n]+)\2\)?/
 
     def self.run(arguments = ARGV, out: $stdout, err: $stderr)
       command = arguments.shift
@@ -119,7 +122,8 @@ module Webvas
       raise Error, "Project is missing index.html or app.rb." unless %w[index.html app.rb].all? { |file| File.file?(File.join(source, file)) }
 
       FileUtils.mkdir_p(destination)
-      %w[index.html app.rb].each { |file| FileUtils.cp(File.join(source, file), destination) }
+      FileUtils.cp(File.join(source, "index.html"), destination)
+      File.write(File.join(destination, "app.rb"), bundle(source, File.join(source, "app.rb")))
       assets = File.join(source, "assets")
       copy_assets(assets, File.join(destination, "assets")) if File.directory?(assets)
       index = File.read(File.join(destination, "index.html"))
@@ -154,6 +158,39 @@ module Webvas
     end
     private_class_method :copy_assets
 
+    # The browser gets one Ruby file. The first `require_relative` at the start of a line writes the files that the
+    # sketch needs into the memory of the runtime, where Ruby can require them. The numbers of the lines stay the same.
+    def self.bundle(root, path)
+      source = File.read(path, encoding: "UTF-8")
+      return source unless source.valid_encoding?
+
+      files = {}
+      bundled = source.gsub(REQUIRE_RELATIVE) do |line|
+        $1.empty? ? "require #{collect(root, path, $3, files).inspect}" : line
+      end
+      return source if files.empty?
+
+      bundled.sub(/^require "#{SKETCH}/) do |line|
+        %(require "fileutils"; #{files.to_a.inspect}.each { |name, text| FileUtils.mkdir_p(File.dirname(name)); File.write(name, text) }; #{line})
+      end
+    end
+
+    # Adds a file and the files that it requires to `files`, and returns its name in the browser.
+    def self.collect(root, from, feature, files)
+      path = File.expand_path(feature.delete_suffix(".rb") + ".rb", File.dirname(from))
+      unless path.start_with?(root + File::SEPARATOR) && File.file?(path) && File.realpath(path) == path
+        raise Error, "#{from.delete_prefix(root + File::SEPARATOR)} requires #{feature}, which is not a file of the project."
+      end
+
+      name = SKETCH + path.delete_prefix(root)
+      return name if files.key?(name)
+
+      files[name] = File.read(path, encoding: "UTF-8")
+      files[name].scan(REQUIRE_RELATIVE) { collect(root, path, $3, files) }
+      name
+    end
+    private_class_method :collect
+
     # Files that index.html names, such as a style sheet.
     def self.linked_files(source, html)
       links = html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten.uniq
@@ -168,7 +205,7 @@ module Webvas
 
         target = File.join(destination, path.delete_prefix(source))
         FileUtils.mkdir_p(File.dirname(target))
-        FileUtils.cp(path, target)
+        File.extname(path) == ".rb" ? File.write(target, bundle(source, path)) : FileUtils.cp(path, target)
       end
     end
     private_class_method :copy_linked_files
@@ -325,7 +362,7 @@ module Webvas
 
         file = safe_file(uri.path)
         return response(socket, 404, "text/plain; charset=utf-8", "Not found") unless file
-        body = File.binread(file)
+        body = File.extname(file) == ".rb" ? sketch(file) : File.binread(file)
         if File.basename(file) == "index.html" && body.include?("<!-- webvas:dev -->")
           body = body.sub("<!-- webvas:dev -->", '<script src="/__webvas/live.js"></script>')
         end
@@ -336,6 +373,12 @@ module Webvas
         nil
       ensure
         socket.close unless socket.closed?
+      end
+
+      def sketch(file)
+        CLI.bundle(@root, file)
+      rescue Error => error
+        "raise LoadError, #{error.message.inspect}"
       end
 
       def safe_file(path)

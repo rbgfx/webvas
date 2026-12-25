@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Split a sketch into several files. `webvas serve` and `webvas build` include the files that `app.rb` loads with `require_relative`.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
