@@ -7,9 +7,17 @@ const runButton = document.querySelector("#run");
 const status = document.querySelector("#status");
 const metrics = document.querySelector("#metrics");
 const backtrace = document.querySelector("#backtrace");
+const output = document.querySelector("#output");
 const shareUrl = document.querySelector("#share-url");
 const recordButton = document.querySelector("#record");
 const sourceLimit = 32768;
+const outputLimit = 20_000;
+const savedSource = "webvas:source";
+// The panels lie below each other on small screens.
+const smallScreen = matchMedia("(max-width: 820px)");
+let ownSource = readSaved();
+let tabLeaves = false;
+let printed = "";
 let drawing = false;
 let recorder;
 
@@ -23,6 +31,37 @@ function setLoading(loading) {
   runButton.setAttribute("aria-disabled", String(loading));
 }
 
+// Browsers can refuse storage, for example in private windows. The source then lasts until the page is closed.
+function readSaved() {
+  try {
+    return localStorage.getItem(savedSource);
+  } catch {
+    return null;
+  }
+}
+
+function saveSource() {
+  example.value = "";
+  ownSource = editor.value;
+  try {
+    localStorage.setItem(savedSource, ownSource);
+  } catch {}
+}
+
+// Shows the text of many writes at once, because every change arranges all lines again.
+function showOutput(text) {
+  if (!printed) requestAnimationFrame(renderOutput);
+  printed = (printed + text).slice(-outputLimit);
+}
+
+function renderOutput() {
+  if (!printed) return;
+  output.textContent = (output.textContent + printed).slice(-outputLimit);
+  printed = "";
+  output.hidden = false;
+  output.scrollTop = output.scrollHeight;
+}
+
 function selectMode(source) {
   if (/require\s+["']rlsl/.test(source) || /RLSL\.to_wgsl/.test(source)) return "rlsl";
   if (/require\s+["']gesso/.test(source) || /Gesso\.run/.test(source)) return "gesso";
@@ -33,12 +72,14 @@ function showError(detail) {
   setStatus(detail.message || "Sketch failed.", "error");
   backtrace.textContent = detail.backtrace || "";
   backtrace.hidden = !backtrace.textContent;
+  if (smallScreen.matches) status.scrollIntoView({ block: "nearest" });
   const location = `${detail.message || ""}\n${detail.backtrace || ""}`;
   const line = location.match(/(?:\(eval\)|eval|app\.rb|<main>):(\d+)(?::|\))/)?.[1];
   if (!line) return;
   const start = editor.value.split("\n").slice(0, Number(line) - 1).join("\n").length + (Number(line) > 1 ? 1 : 0);
   const end = editor.value.indexOf("\n", start);
-  editor.focus();
+  // The focus would scroll away from the message and open the keyboard of a phone.
+  if (!smallScreen.matches) editor.focus();
   editor.setSelectionRange(start, end < 0 ? editor.value.length : end);
 }
 
@@ -50,7 +91,10 @@ function showExamples() {
 }
 
 function useExample() {
-  if (example.value === "") return;
+  if (example.value === "") {
+    if (ownSource !== null) editor.value = ownSource;
+    return;
+  }
   const item = examples[mode.value][Number(example.value)];
   if (item) editor.value = item.source;
 }
@@ -63,16 +107,20 @@ async function run() {
   backtrace.textContent = "";
   backtrace.hidden = true;
   metrics.textContent = "";
+  output.textContent = printed = "";
+  output.hidden = true;
   stopRecording();
   drawing = false;
   try {
     validateSource(editor.value);
     setLoading(true);
     setStatus("Starting a fresh Ruby worker…", "loading");
+    if (smallScreen.matches) document.querySelector("#screen").scrollIntoView({ block: "center" });
     if (!globalThis.WebvasPlayground) throw new Error("Webvas loader is unavailable.");
     await WebvasPlayground.run(editor.value, {
       canvas: "#screen",
       statusElement: status,
+      onOutput: showOutput,
       onStatus(detail) {
         if (detail.state === "metrics") {
           metrics.textContent = `${detail.frames} frames · ${detail.fps.toFixed(1)} fps · ${detail.averagePresentMs.toFixed(2)} ms present/dispatch`;
@@ -213,25 +261,78 @@ function record() {
   }
 }
 
+function showSource(source) {
+  mode.value = selectMode(source);
+  showExamples();
+  example.value = "";
+  editor.value = source;
+}
+
 async function restoreShare() {
   const match = location.hash.match(/^#code=(.*)$/);
   if (!match) return;
   try {
-    const source = await decompressSource(match[1]);
-    editor.value = source;
-    mode.value = selectMode(source);
-    showExamples();
-    example.value = "";
-    editor.value = source;
+    showSource(await decompressSource(match[1]));
     setStatus("Shared code loaded for inspection. Press Run when you trust it.");
   } catch (error) {
     showError({ message: error.message || String(error) });
   }
 }
 
+// Unlike a new value, an inserted text can be undone.
+function insert(text) {
+  document.execCommand(text ? "insertText" : "delete", false, text);
+}
+
+function indentLines(remove) {
+  const { value, selectionStart, selectionEnd } = editor;
+  const start = value.lastIndexOf("\n", selectionStart - 1) + 1;
+  // A selection up to the start of a line does not include that line.
+  const last = selectionEnd > selectionStart && value[selectionEnd - 1] === "\n" ? selectionEnd - 1 : selectionEnd;
+  const end = value.indexOf("\n", last) < 0 ? value.length : value.indexOf("\n", last);
+  const lines = value.slice(start, end).split("\n");
+  const changed = lines.map(line => remove ? line.replace(/^ {1,2}|^\t/, "") : line && `  ${line}`);
+  if (changed.join("\n") === lines.join("\n")) return;
+  editor.setSelectionRange(start, end);
+  insert(changed.join("\n"));
+  const place = position => Math.max(start, position + changed[0].length - lines[0].length);
+  const moved = changed.join("\n").length - (end - start);
+  editor.setSelectionRange(place(selectionStart), selectionStart === selectionEnd ? place(selectionEnd) : selectionEnd + moved);
+}
+
+function indentation(line) {
+  return line.match(/^[ \t]*/)[0];
+}
+
+function opensBlock(line) {
+  if (/(?:\bdo|\{)\s*(?:\|[^|]*\|)?\s*$|[([]\s*$/.test(line)) return true;
+  if (/\bend\s*$/.test(line) || /^\s*def\s+[^\s(]+(?:\([^)]*\))?\s*=/.test(line)) return false;
+  return /^\s*(?:\S+\s*=\s*)?(?:if|unless|while|until|for|case|begin)\b|^\s*(?:def|class|module|else|elsif|when|in|rescue|ensure)\b/.test(line);
+}
+
+// Starts a line as deep as the one before it, or deeper in a block, and moves a finished "end" or "else" back.
+function breakLine() {
+  const { value, selectionStart } = editor;
+  const start = value.lastIndexOf("\n", selectionStart - 1) + 1;
+  const line = value.slice(start, selectionStart);
+  let indent = indentation(line);
+  if (/^\s*(?:end|else|elsif\b.*|when\b.*|rescue\b.*|ensure|[}\])]+)$/.test(line)) {
+    const previous = value.slice(0, start).split("\n").findLast(text => text.trim()) || "";
+    const block = indentation(previous);
+    const target = opensBlock(previous) ? block : block.slice(2);
+    if (indent.length > target.length) {
+      editor.setSelectionRange(start, editor.selectionEnd);
+      indent = target;
+      return insert(`${indent}${line.trimStart()}\n${indent}${opensBlock(line) ? "  " : ""}`);
+    }
+  }
+  insert(`\n${indent}${opensBlock(line) ? "  " : ""}`);
+}
+
 mode.addEventListener("change", showExamples);
 example.addEventListener("change", useExample);
-editor.addEventListener("input", () => { example.value = ""; });
+editor.addEventListener("input", saveSource);
+editor.addEventListener("blur", () => { tabLeaves = false; });
 runButton.addEventListener("click", () => {
   if (runButton.getAttribute("aria-disabled") !== "true") run();
 });
@@ -240,12 +341,23 @@ document.querySelector("#download").addEventListener("click", download);
 document.querySelector("#save-png").addEventListener("click", savePng);
 recordButton.addEventListener("click", record);
 editor.addEventListener("keydown", event => {
+  // Enter also picks a word of an input method.
+  if (event.isComposing) return;
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();
     run();
+  } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    breakLine();
+  } else if (event.key === "Tab" && !tabLeaves && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    if (event.shiftKey || editor.value.slice(editor.selectionStart, editor.selectionEnd).includes("\n")) indentLines(event.shiftKey);
+    else insert("  ");
   }
+  if (event.key !== "Shift") tabLeaves = event.key === "Escape";
 });
 
 showExamples();
+if (ownSource !== null) showSource(ownSource);
 restoreShare();
 window.addEventListener("hashchange", restoreShare);

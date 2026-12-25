@@ -5,12 +5,23 @@
 ### Added
 
 - Save the current frame as a PNG and record the canvas as a video with the playground's **Save PNG** and **Record** buttons.
+- Show what a sketch prints with `puts`, `p`, or `warn` below the canvas of the playground. It appeared only in the browser's console.
+- Keep the last edited source of the playground in the browser, so it survives a reload. **Custom source** brings it back after you looked at an example.
+- Indent with Tab, Shift+Tab, and Enter in the playground's editor. Press Esc and then Tab to leave the editor.
+- Print the version with `webvas --version`.
+
+### Changed
+
+- Download the Ruby runtime once for all runs of a page, which also starts later runs faster.
+- Show the message of an error without the calls inside of the gems, of which there were often 40. The browser's console still lists them.
 
 ### Fixed
 
 - Run sketches in Firefox. The playground, downloaded pages, and projects from `webvas new` failed there with "error loading dynamically imported module", because Firefox applies `worker-src` to the second file of the Ruby WASM library. Webvas now loads the library as one file. Existing pages that use the hosted loader need no change.
 - Show RLSL sketches in WebKit, the engine of Safari, where the canvas stayed blank.
 - Show the message of JavaScript errors in Firefox and WebKit, such as "Uniform tint must be an image". Only the stack appeared there.
+- Let a sketch with an endless loop in its first lines be changed and run again in the playground. The **Run** button stayed disabled until the page was reloaded.
+- Show the canvas after **Run**, and the message after a mistake, on phones, where they lay outside of the screen.
 
 ## [0.4.0] - 2026-12-24
 

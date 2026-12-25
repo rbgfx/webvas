@@ -5,6 +5,9 @@
   const base = new URL(".", loader.src);
   const defaultRuntime = loader.dataset.runtime || new URL("./assets/webvas.wasm", base).href;
   const sessions = new Map();
+  // Compiled runtimes by URL, so only the first run of a page downloads one.
+  const runtimes = new Map();
+  const slowStart = 3000;
   const sourceLimit = 32768;
   const scrollingKeys = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
 
@@ -24,9 +27,21 @@
     return response.text();
   }
 
-  // Ruby colors syntax errors with terminal escape sequences.
+  // Ruby colors syntax errors with terminal escape sequences, and shows the end of the source as a zero byte.
   function plainText(text) {
-    return (text || "").replace(/\x1b\[[\d;]*m/g, "");
+    return (text || "").replace(/\x1b\[[\d;]*m|\0/g, "");
+  }
+
+  // Separates the message from the calls that Ruby and the browser add to it, and keeps the calls in the sketch.
+  function describeError(message, backtrace) {
+    const [, origin, text] = plainText(message).match(/^((?:\/|eval:|-e|<internal:).*?:in '.*?'): ([\s\S]*)$/) || [, "", plainText(message)];
+    const isCall = line => /^(?:\/|eval:|-e|<internal:).*:in '.*'$/.test(line);
+    const lines = text.split("\n").filter(line => !/^\s+at |^\S*@(?:\S+:\d+|\[)/.test(line));
+    const calls = [origin, ...lines.filter(isCall)].filter(Boolean);
+    return {
+      message: lines.filter(line => !isCall(line)).join("\n").trimEnd(),
+      backtrace: (calls.length ? calls : plainText(backtrace).split("\n")).filter(line => line.startsWith("eval:")).join("\n")
+    };
   }
 
   // WebKit keeps a canvas blank that a worker draws with WebGPU until its layout is created again.
@@ -40,6 +55,7 @@
   function dispose(selector, replaceCanvas) {
     const old = sessions.get(selector);
     if (!old) return;
+    clearTimeout(old.slowTimer);
     old.worker.terminate();
     URL.revokeObjectURL(old.workerBlobUrl);
     old.listeners.forEach(([target, type, listener, options]) => target.removeEventListener(type, listener, options));
@@ -51,7 +67,7 @@
     sessions.delete(selector);
   }
 
-  async function start(source, { canvas: selector = "#screen", runtime, statusElement, onStatus } = {}) {
+  async function start(source, { canvas: selector = "#screen", runtime, statusElement, onStatus, onOutput } = {}) {
     if (typeof source !== "string") throw new TypeError("Ruby source must be a string.");
     if (new TextEncoder().encode(source).length > sourceLimit) throw new Error("Ruby source exceeds 32 KB.");
     dispose(selector, true);
@@ -66,8 +82,7 @@
     }
     const report = detail => {
       if (onStatus) return onStatus(detail);
-      const sketchLines = (detail.backtrace || "").split("\n").filter(line => line.startsWith("eval:"));
-      status.textContent = [detail.message || "", ...sketchLines].join("\n");
+      status.textContent = [detail.message || "", detail.backtrace].filter(Boolean).join("\n");
     };
     report({ state: "loading", message: "Loading Ruby runtime…" });
     if (canvas.tabIndex < 0) canvas.tabIndex = 0;
@@ -86,14 +101,26 @@
       target.addEventListener(type, callback, options);
       listeners.push([target, type, callback, options]);
     };
+    const wasmUrl = new URL(runtime || defaultRuntime, document.baseURI).href;
     listen(worker, "message", event => {
       const message = event.data || {};
+      if (message.type === "webvas:started" || message.type === "webvas:error") clearTimeout(session.slowTimer);
       if (message.type === "webvas:loading") report({ state: "loading", message: message.message || "Loading Ruby runtime…" });
       else if (message.type === "webvas:ready") {
         URL.revokeObjectURL(workerBlobUrl);
         worker.postMessage({ type: "webvas:run", source });
-      } else if (message.type === "webvas:started") report({ state: "running", message: "Ruby sketch is running" });
-      else if (message.type === "webvas:error") report({ state: "error", message: plainText(message.message) || "Ruby sketch failed", backtrace: plainText(message.backtrace) });
+        session.slowTimer = setTimeout(() => report({
+          state: "slow",
+          message: "Ruby is still working on the sketch. If it has an endless loop, change the source and run it again."
+        }), slowStart);
+      } else if (message.type === "webvas:compiled") runtimes.set(wasmUrl, message.module);
+      else if (message.type === "webvas:output") onOutput?.(message.text);
+      else if (message.type === "webvas:started") report({ state: "running", message: "Ruby sketch is running" });
+      else if (message.type === "webvas:error") {
+        console.error(plainText(message.backtrace || message.message));
+        const error = describeError(message.message, message.backtrace);
+        report({ state: "error", ...error, message: error.message || "Ruby sketch failed" });
+      }
       else if (message.type === "webvas:metrics") report({ state: "metrics", ...message });
       else if (message.type === "webvas:pixelated" && message.selector === selector) {
         const enabled = message.enabled === true || message.enabled === "true";
@@ -137,7 +164,7 @@
     worker.postMessage({
       type: "webvas:init", canvas: offscreen, selector,
       bridgeUrl: new URL("./bridge.js", base).href,
-      wasmUrl: new URL(runtime || defaultRuntime, document.baseURI).href
+      wasmUrl, module: runtimes.get(wasmUrl)
     }, [offscreen]);
     return session;
   }
