@@ -4,7 +4,7 @@ Ruby sketches execute in a module worker created from a Blob. The worker has no 
 
 The playground does not auto-run code restored from a share URL. Users can inspect it before pressing Run. Ruby source and errors are displayed with `textContent`; downloaded HTML stores code in JSON with `<` escaped so a source string cannot close its script element. Share data stays in the URL fragment and is not sent in HTTP requests.
 
-The page sets no cookies and has no analytics or source upload. The loader fetches source, worker code, and the runtime with `credentials: "omit"`. The Content Security Policy limits script and connection origins to the Webvas host and the pinned Ruby WASM CDN. Ruby can still call APIs permitted by that policy, so do not run untrusted sketches on pages that contain secrets or sensitive same-origin endpoints.
+The page sets no cookies and has no analytics or source upload. The playground keeps the last edited source in local storage, which other pages of the `rbgfx.github.io` origin can read. The loader fetches source, worker code, and the runtime with `credentials: "omit"`. The Content Security Policy limits script and connection origins to the Webvas host and the pinned Ruby WASM CDN. Ruby can still call APIs permitted by that policy, so do not run untrusted sketches on pages that contain secrets or sensitive same-origin endpoints.
 
 The current site is hosted at `https://rbgfx.github.io/webvas/`. GitHub Pages project sites share the `rbgfx.github.io` origin. A dedicated origin, as recommended for executing shared user code, needs a separate hostname/repository or domain assignment and is not established by this repository.
 

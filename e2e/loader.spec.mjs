@@ -261,3 +261,135 @@ test("the keyboard focus stays on Run, and screen readers find the canvas but no
   await expect(page.getByRole("application", { name: "Ruby sketch canvas" })).toBeVisible();
   await expect(page.locator("#metrics")).not.toHaveAttribute("aria-live");
 });
+
+test("shows what a sketch prints", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#editor").fill('print "no newline, "\nputs "<b>héllo</b>"\nwarn "careful"\n3000.times { |i| puts i }');
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const output = page.getByRole("region", { name: "Output" });
+  await expect(output).toContainText("\n2999\n", { timeout: 120_000 });
+  await page.locator("#editor").fill('print "no newline, "\nputs "<b>héllo</b>"\nwarn "careful"');
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(output).toHaveText("no newline, <b>héllo</b>\ncareful\n", { timeout: 120_000, useInnerText: false });
+  expect(await output.textContent()).toBe("no newline, <b>héllo</b>\ncareful\n");
+  await page.selectOption("#example", "0");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await expect(output).toBeHidden();
+});
+
+test("a sketch with an endless loop can be changed and run again", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#editor").fill('puts "first"\nputs "second"\nloop { }');
+  const button = page.getByRole("button", { name: "Run", exact: true });
+  await button.click();
+  await expect(page.getByRole("region", { name: "Output" })).toContainText("second", { timeout: 120_000 });
+  await expect(page.getByRole("status")).toContainText("endless loop");
+  await expect(button).toHaveAttribute("aria-disabled", "false");
+  await page.selectOption("#example", "0");
+  await button.click();
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+});
+
+test("mistakes in the first lines are shown without the calls inside of the gems", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#editor").fill('require "rlsl"\nRLSL.to_wgsl(:a) do\n  fragment { |p, r, u| vec3(sin(u.tme)) }\nend');
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const status = page.getByRole("status");
+  await expect(status).toContainText("tme", { timeout: 120_000 });
+  expect((await status.textContent()).trim().split("\n")).toHaveLength(1);
+  await expect(page.locator("#backtrace")).toContainText("eval:2:in '<main>'");
+  await expect(page.locator("#backtrace")).not.toContainText("Kernel.eval");
+});
+
+test("downloads the runtime once for several runs", async ({ page }) => {
+  let downloads = 0;
+  await page.route("**/assets/webvas.wasm", route => { downloads += 1; return route.continue(); });
+  await page.goto("/");
+  for (const example of ["0", "1"]) {
+    await page.selectOption("#example", example);
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.locator("#metrics")).toContainText("60 frames", { timeout: 120_000 });
+  }
+  expect(downloads).toBe(1);
+});
+
+test("edited code survives choosing an example and reloading the page", async ({ page }) => {
+  await page.goto("/");
+  const editor = page.locator("#editor");
+  await editor.fill("# mine");
+  await page.selectOption("#example", "1");
+  await expect(editor).toHaveValue(/Orbit|angle/);
+  await page.selectOption("#mode", "rbgl");
+  await page.selectOption("#example", { label: "Custom source" });
+  await expect(editor).toHaveValue("# mine");
+  await page.reload();
+  await expect(editor).toHaveValue("# mine");
+  await expect(page.locator("#example")).toHaveValue("");
+});
+
+test("Tab and Enter indent the source, and Escape lets Tab leave the editor", async ({ page, browserName }) => {
+  await page.goto("/");
+  const editor = page.locator("#editor");
+  await editor.fill("");
+  await editor.focus();
+  await page.keyboard.type("3.times do |i|\nputs i\nif i > 1");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x");
+  await expect(editor).toHaveValue("3.times do |i|\n  puts i\n  if i > 1\n    x");
+  await page.keyboard.press("Shift+Tab");
+  // Home does not move the cursor in Firefox on macOS.
+  await editor.evaluate(element => element.setSelectionRange(element.value.lastIndexOf("\n") + 1, element.value.lastIndexOf("\n") + 1));
+  await page.keyboard.press("Tab");
+  await expect(editor).toHaveValue("3.times do |i|\n  puts i\n  if i > 1\n    x");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Tab");
+  await expect(editor).toHaveValue("  3.times do |i|\n    puts i\n    if i > 1\n      x");
+  await page.keyboard.press("Shift+Tab");
+  await expect(editor).toHaveValue("3.times do |i|\n  puts i\n  if i > 1\n    x");
+  if (browserName !== "webkit") { // WebKit undoes several changes in a row at once.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(editor).toHaveValue("  3.times do |i|\n    puts i\n    if i > 1\n      x");
+  }
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(editor).not.toBeFocused();
+});
+
+test("Enter moves the end of a block back", async ({ page }) => {
+  await page.goto("/");
+  const editor = page.locator("#editor");
+  await editor.fill("");
+  await editor.focus();
+  await page.keyboard.type("def size = 3\ndef name(a = 1)\nif a\n1\nelse\nb = [\n2\n]\nend\nend\ncase x\nwhen 1\n2\nwhen 2\nend\nx");
+  await expect(editor).toHaveValue(`def size = 3
+def name(a = 1)
+  if a
+    1
+  else
+    b = [
+      2
+    ]
+  end
+end
+case x
+when 1
+  2
+when 2
+end
+x`);
+});
+
+test("small screens show the canvas after Run, and the message after a mistake", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 660 } });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await expect(page.locator("#screen")).toBeInViewport({ ratio: 1 });
+  await page.locator("#editor").fill('raise "oops"');
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("oops", { timeout: 120_000 });
+  await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });
+  await context.close();
+});

@@ -4,7 +4,7 @@
 
 **Write Ruby graphics sketches and run them in a browser.**
 
-[Playground](https://rbgfx.github.io/webvas/) · [Ruby API](#ruby-api) · [CLI](#cli) · [Security](#security)
+[Playground](https://rbgfx.github.io/webvas/) · [Ruby API](#ruby-api) · [CLI](#cli) · [Security](#security-and-limitations)
 
 </div>
 
@@ -151,14 +151,14 @@ webvas build -o dist
 
 ## Playground
 
-Open the [Webvas playground](https://rbgfx.github.io/webvas/). Choose a mode and example, edit the Ruby, then press **Run** or **Ctrl/Cmd + Enter**. Each run starts a fresh worker and canvas. **Share** compresses the source with `CompressionStream` into the URL fragment; **Download HTML** embeds the source as escaped JSON and keeps the runtime on its CDN URL.
+Open the [Webvas playground](https://rbgfx.github.io/webvas/). Choose a mode and example, edit the Ruby, then press **Run** or **Ctrl/Cmd + Enter**. Each run starts a fresh worker and canvas. What the sketch prints appears below the canvas. **Share** compresses the source with `CompressionStream` into the URL fragment; **Download HTML** embeds the source as escaped JSON and keeps the runtime on its CDN URL.
 
 **Save PNG** downloads the current frame in the resolution of the sketch. **Record** starts a video of the canvas, and **Stop recording** downloads it, as WebM or, in browsers that cannot write WebM, as MP4.
 
 ## Security and limitations
 
 - Ruby runs in a worker, but the worker is not a security sandbox. Sketches can call browser APIs and make network requests allowed by the page's Content Security Policy. Inspect shared code before running it.
-- Webvas does not set cookies, store source, or send code to a Webvas service. The GitHub Pages project URL shares the `rbgfx.github.io` origin; a dedicated hostname requires a separate hosting or domain decision.
+- Webvas does not set cookies or send code to a Webvas service. The playground keeps your last edited source in the local storage of the browser. The GitHub Pages project URL shares the `rbgfx.github.io` origin; a dedicated hostname requires a separate hosting or domain decision.
 - Runtime downloads omit browser credentials. Pages need to allow the chosen loader, worker, and runtime in their Content Security Policy.
 - The `js` gem evaluates Ruby-to-JavaScript bridge code, so the playground policy requires `unsafe-eval` and `wasm-unsafe-eval`. This weakens script restrictions; use a dedicated origin for untrusted sketches.
 - The browser tests pass in headless Chromium 153, Firefox 159, and WebKit 26.6, the engine of Safari, on macOS arm64. The headless Firefox has no WebGPU adapter, so RLSL sketches are not verified there. Safari itself and mobile browsers are not verified. The software renderer needs `OffscreenCanvas` and module workers, and RLSL also needs WebGPU.

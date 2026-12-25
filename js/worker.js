@@ -39,6 +39,60 @@ function send(type, payload = {}) {
   globalThis.postMessage({ type: "webvas:" + type, ...payload });
 }
 
+// A sketch that prints in a fast loop would stall the page and its console, so only the first writes of every
+// interval are shown at once. The rest waits for the next interval, or until Ruby returns.
+const outputInterval = 50;
+const outputBurst = 20;
+let outputText = "";
+let outputLog;
+let outputStart = -Infinity;
+let outputCount = 0;
+let outputTimer;
+let sketchRuns = false;
+
+function flushOutput() {
+  clearTimeout(outputTimer);
+  outputTimer = undefined;
+  if (!outputText) return;
+  outputLog.call(console, outputText);
+  // Ruby warns about its own libraries while it starts.
+  if (sketchRuns) send("output", { text: outputText });
+  outputText = "";
+}
+
+function print(log, text) {
+  if (log !== outputLog) flushOutput();
+  outputLog = log;
+  outputText += text;
+  const now = performance.now();
+  if (now - outputStart >= outputInterval) {
+    outputStart = now;
+    outputCount = 0;
+  }
+  outputCount += 1;
+  if (outputCount <= outputBurst) flushOutput();
+  else outputTimer ??= setTimeout(flushOutput, outputInterval);
+}
+
+// The library writes the output of Ruby to the console functions that it finds when it starts.
+function startRuby(module) {
+  const { log, warn } = console;
+  console.log = text => print(log, text);
+  console.warn = text => print(warn, text);
+  try {
+    return globalThis["ruby-wasm-wasi"].DefaultRubyVM(module);
+  } finally {
+    Object.assign(console, { log, warn });
+  }
+}
+
+async function compileRuntime(url) {
+  const response = await fetch(url, { credentials: "omit" });
+  if (!response.ok) throw new Error("Ruby runtime download failed: " + response.status);
+  const streams = response.headers.get("Content-Type")?.startsWith("application/wasm");
+  return streams ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then(WebAssembly.compile);
+}
+
 globalThis.addEventListener("message", async event => {
   const message = event.data;
   try {
@@ -46,16 +100,13 @@ globalThis.addEventListener("message", async event => {
       await import(message.bridgeUrl);
       globalThis.WebvasCanvases = { [message.selector]: message.canvas };
       pendingEvents.splice(0).forEach(input => globalThis.WebvasBridge.pushEvent(input));
-      send("loading", { message: "Downloading the Ruby drawing machine…" });
+      if (!message.module) send("loading", { message: "Downloading the Ruby drawing machine…" });
       // The module build imports a second file, which Firefox checks against worker-src instead of script-src.
       await import("https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.10.1/dist/browser.umd.js");
-      const { DefaultRubyVM } = globalThis["ruby-wasm-wasi"];
-      const response = await fetch(message.wasmUrl, { credentials: "omit" });
-      if (!response.ok) throw new Error("Ruby runtime download failed: " + response.status);
-      const streams = response.headers.get("Content-Type")?.startsWith("application/wasm");
-      const module = await (streams ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then(WebAssembly.compile));
+      const module = message.module || await compileRuntime(message.wasmUrl);
+      if (!message.module) send("compiled", { module });
       send("loading", { message: "Starting Ruby and graphics libraries…" });
-      const ruby = await DefaultRubyVM(module);
+      const ruby = await startRuby(module);
       vm = ruby.vm;
       if (ruby.instance?.exports.memory) globalThis.WebvasBridge.useMemory(ruby.instance.exports.memory);
       send("ready");
@@ -69,12 +120,15 @@ globalThis.addEventListener("message", async event => {
       busy = true;
       globalThis.WebvasSource = message.source;
       vm.eval(prelude);
+      flushOutput();
+      sketchRuns = true;
       vm.eval(message.source);
       send("started");
       busy = false;
     }
   } catch (error) {
     busy = false;
+    flushOutput();
     send("error", { message: error.message || String(error), backtrace: error.stack || "" });
   }
 });

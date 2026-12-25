@@ -26,6 +26,7 @@ module Webvas
       when "serve" then serve(arguments, out:)
       when "build" then build(arguments, out:)
       when "--help", "-h", nil then out.puts help; 0
+      when "--version", "-v" then out.puts "webvas #{VERSION}"; 0
       else raise Error, "unknown command: #{command}\n#{help}"
       end
     rescue Error, OptionParser::ParseError, SystemCallError, Interrupt => error
@@ -36,6 +37,7 @@ module Webvas
     def self.help
       <<~HELP
         Usage: webvas <command>
+               webvas --version
 
         Commands:
           new NAME             Create a browser sketch project

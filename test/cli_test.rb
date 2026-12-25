@@ -17,6 +17,12 @@ class WebvasCliTest < Test::Unit::TestCase
     assert_include error.string, "unknown command"
   end
 
+  def test_version
+    output = StringIO.new
+    assert_equal 0, Webvas::CLI.run(["--version"], out: output, err: StringIO.new)
+    assert_equal "webvas #{Webvas::VERSION}\n", output.string
+  end
+
   def test_new_creates_a_sketch_that_uses_the_official_runtime
     Dir.mktmpdir do |directory|
       Dir.chdir(directory) do

@@ -44,6 +44,7 @@
       #status { display: block; min-height: 1.5em; margin-top: 10px; color: #b8c9ad; font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
       #status[data-state="error"] { color: #ff9e89; }
       #backtrace { max-height: 150px; overflow: auto; margin: 6px 0 0; color: #c49c92; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+      #output { max-height: 180px; overflow: auto; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #131715; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
       .security { margin: 12px 0 0; color: var(--muted); font: 12px/1.55 ui-sans-serif, system-ui, sans-serif; }
       #share-url { width: 100%; margin-top: 8px; padding: 8px; font-size: 11px; }
       footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 18px; color: var(--muted); font: 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
@@ -74,7 +75,7 @@
             <button id="download" type="button">Download HTML</button>
           </div>
           <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Ruby source"></textarea>
-          <p class="run-note">Run: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> · Max source: 32 KB</p>
+          <p class="run-note">Run: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> · <kbd>Tab</kbd> indents, and <kbd>Esc</kbd> <kbd>Tab</kbd> leaves the editor · Max source: 32 KB</p>
         </section>
         <section class="panel preview" aria-label="Sketch preview">
           <div class="preview-head"><h2>Canvas</h2><span>320 × 240</span><button id="save-png" type="button">Save PNG</button><button id="record" type="button">Record</button></div>
@@ -82,7 +83,8 @@
           <output id="status" role="status" aria-live="polite">Choose an example and press Run.</output>
           <p id="metrics" role="note"></p>
           <pre id="backtrace" hidden></pre>
-          <p class="security">Ruby runs in a worker, not a security sandbox. Sketches can use browser APIs and network access allowed by this page’s policy. Inspect shared code before running it; Webvas does not store cookies or send source to a Webvas service.</p>
+          <pre id="output" role="region" aria-label="Output" tabindex="0" hidden></pre>
+          <p class="security">Ruby runs in a worker, not a security sandbox. Sketches can use browser APIs and network access allowed by this page’s policy. Inspect shared code before running it; Webvas keeps your last edited source in this browser, and does not store cookies or send source to a Webvas service.</p>
           <input id="share-url" type="url" aria-label="Share URL" readonly hidden>
         </section>
       </div>
