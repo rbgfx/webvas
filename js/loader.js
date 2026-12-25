@@ -40,7 +40,7 @@
     const calls = [origin, ...lines.filter(isCall)].filter(Boolean);
     return {
       message: lines.filter(line => !isCall(line)).join("\n").trimEnd(),
-      backtrace: (calls.length ? calls : plainText(backtrace).split("\n")).filter(line => line.startsWith("eval:")).join("\n")
+      backtrace: (calls.length ? calls : plainText(backtrace).split("\n")).filter(line => /^(?:eval:|\/sketch\/)/.test(line)).join("\n")
     };
   }
 

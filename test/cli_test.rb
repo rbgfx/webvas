@@ -52,6 +52,49 @@ class WebvasCliTest < Test::Unit::TestCase
     end
   end
 
+  def test_build_and_serve_include_the_files_that_a_sketch_requires
+    Dir.mktmpdir do |directory|
+      directory = File.realpath(directory)
+      source = File.join(directory, "project")
+      FileUtils.mkdir_p(File.join(source, "lib", "shapes"))
+      File.write(File.join(source, "index.html"), "")
+      File.write(File.join(source, "app.rb"), <<~'RUBY')
+        # frozen_string_literal: true
+
+        require_relative "lib/ball"
+        require_relative("lib/shapes/star.rb") # both load the same file
+        puts [BALL, STAR, __LINE__].join(" ")
+      RUBY
+      File.write(File.join(source, "lib", "ball.rb"), "  require_relative './shapes/star'\nBALL = \"ball \#{STAR} \u7403 \\n\".strip\n")
+      File.write(File.join(source, "lib", "shapes", "star.rb"), "STAR = :star\nputs 'once'\n")
+
+      assert_equal 0, Webvas::CLI.run(["build", "--root", source], out: StringIO.new, err: StringIO.new)
+      built = File.read(File.join(source, "dist", "app.rb"), encoding: "UTF-8")
+      assert_equal 5, built.lines.length
+      assert_equal "# frozen_string_literal: true\n", built.lines.first
+      script = File.join(directory, "browser.rb")
+      File.write(script, built.gsub("/sketch", File.join(directory, "sketch")))
+      assert_equal "once\nball star \u7403 star 5\n", IO.popen([RbConfig.ruby, "-Ku", script], external_encoding: "UTF-8", &:read)
+
+      server = Webvas::CLI::Server.new(source, host: "127.0.0.1", port: 0)
+      thread = Thread.new { server.start }
+      assert_include http_get(server.port, "/app.rb").dup.force_encoding("UTF-8"), "\r\n\r\n#{built}"
+
+      File.write(File.join(directory, "secret.rb"), "SECRET = 1")
+      File.symlink(File.join(directory, "secret.rb"), File.join(source, "linked.rb"))
+      %w[missing ../secret linked].each do |name|
+        File.write(File.join(source, "app.rb"), "require_relative '#{name}'\n")
+        error = StringIO.new
+        assert_equal 1, Webvas::CLI.run(["build", "--root", source], out: StringIO.new, err: error)
+        assert_equal "app.rb requires #{name}, which is not a file of the project.\n", error.string
+        assert_include http_get(server.port, "/app.rb"), "raise LoadError, \"app.rb requires #{name}"
+      end
+    ensure
+      server&.close
+      thread&.join(1)
+    end
+  end
+
   def test_build_copies_the_files_that_the_page_names
     Dir.mktmpdir do |directory|
       source = File.join(directory, "project")
