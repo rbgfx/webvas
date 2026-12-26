@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Build pages with text such as `日本語` where no locale is set, as in cron jobs and containers. `webvas build` stopped with an error.
 - Release the other keys when Command is released on macOS. Browsers send no event for a key that is released while Command is down, so a sketch saw it as held after a shortcut such as Command+C.
 
 ## [0.7.0] - 2026-12-26

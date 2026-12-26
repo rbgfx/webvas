@@ -2,6 +2,7 @@
 
 require_relative "test_helper"
 require_relative "../lib/webvas/cli"
+require "open3"
 require "stringio"
 require "tmpdir"
 require "socket"
@@ -65,6 +66,19 @@ class WebvasCliTest < Test::Unit::TestCase
       assert_include html, "https://rbgfx.github.io/webvas/assets/webvas.wasm"
       assert_not_include html, "webvas:dev"
       assert_equal "asset", File.read(File.join(source, "site", "assets", "image.bin"))
+    end
+  end
+
+  def test_build_reads_pages_in_any_script_without_a_locale
+    Dir.mktmpdir do |directory|
+      page = "<title>日本語の題名</title>"
+      File.write(File.join(directory, "index.html"), page)
+      File.write(File.join(directory, "app.rb"), "# 絵を描く\nputs :ready")
+      root = File.expand_path("..", __dir__)
+      output, status = Open3.capture2e({ "LC_ALL" => "C" }, RbConfig.ruby, "-I#{File.join(root, "lib")}", File.join(root, "exe", "webvas"), "build", directory)
+
+      assert status.success?, output
+      assert_equal page, File.read(File.join(directory, "dist", "index.html"), encoding: "UTF-8")
     end
   end
 

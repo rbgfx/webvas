@@ -4,4 +4,10 @@
 require "webvas"
 require_relative "../lib/webvas/cli"
 
+# Without a locale, as in cron jobs and containers, Ruby takes names and texts in UTF-8 for binary data.
+if Encoding.default_external == Encoding::US_ASCII
+  Encoding.default_external = Encoding::UTF_8
+  ARGV.map! { |argument| argument.dup.force_encoding(Encoding::UTF_8) }
+end
+
 exit Webvas::CLI.run
