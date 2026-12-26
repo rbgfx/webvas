@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Name the project folder without an option in `webvas serve my-sketch` and `webvas build my-sketch`. The help also lists `--port` and `--host`.
+- Suggest `--port` when `webvas serve` finds its port in use.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

@@ -8,11 +8,27 @@ require "socket"
 require "timeout"
 
 class WebvasCliTest < Test::Unit::TestCase
+  def test_serve_explains_a_used_port_and_a_missing_folder
+    used = TCPServer.new("127.0.0.1", 0)
+    port = used.addr[1]
+    Dir.mktmpdir do |directory|
+      missing = File.join(directory, "none")
+      { [directory, "--port", port.to_s] => "Port #{port} is in use. Choose another one with --port.\n",
+        [missing] => "No such file or directory - none\n" }.each do |arguments, message|
+        error = StringIO.new
+        assert_equal 1, Webvas::CLI.run(["serve", *arguments], out: StringIO.new, err: error)
+        assert_equal message, error.string.sub(%r{ - /.*/}, " - ")
+      end
+    end
+  ensure
+    used&.close
+  end
+
   def test_help_and_unknown_command
     output = StringIO.new
     error = StringIO.new
     assert_equal 0, Webvas::CLI.run(["--help"], out: output, err: error)
-    assert_include output.string, "serve [--root DIR]"
+    assert_include output.string, "serve [DIR] [--port N]"
     assert_equal 1, Webvas::CLI.run(["unknown"], out: StringIO.new, err: error)
     assert_include error.string, "unknown command"
   end
@@ -44,7 +60,7 @@ class WebvasCliTest < Test::Unit::TestCase
       File.write(File.join(source, "assets", "image.bin"), "asset")
       output = StringIO.new
 
-      assert_equal 0, Webvas::CLI.run(["build", "--root", source, "-o", "site"], out: output, err: StringIO.new)
+      assert_equal 0, Webvas::CLI.run(["build", source, "-o", "site"], out: output, err: StringIO.new)
       html = File.read(File.join(source, "site", "index.html"))
       assert_include html, "https://rbgfx.github.io/webvas/assets/webvas.wasm"
       assert_not_include html, "webvas:dev"

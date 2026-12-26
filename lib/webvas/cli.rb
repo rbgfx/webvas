@@ -33,7 +33,7 @@ module Webvas
       else raise Error, "unknown command: #{command}\n#{help}"
       end
     rescue Error, OptionParser::ParseError, SystemCallError, Interrupt => error
-      err.puts(error.message) unless error.is_a?(Interrupt)
+      err.puts(error.message.sub(/ @ \w+(?= - )/, "")) unless error.is_a?(Interrupt)
       error.is_a?(Interrupt) ? 0 : 1
     end
 
@@ -44,9 +44,13 @@ module Webvas
 
         Commands:
           new NAME             Create a browser sketch project
-          serve [--root DIR]   Serve the current project and reload on changes
-          build [-o DIR]       Build a static site using the official runtime
-               [--runtime custom]  Build a runtime from the project's Gemfile
+          serve [DIR] [--port N] [--host HOST]
+                               Serve a project and reload on changes
+          build [DIR] [-o DIR] [--runtime custom]
+                               Build a static site. A custom runtime has the
+                               gems of the project's Gemfile
+
+        The project is the current directory unless DIR names another one.
       HELP
     end
 
@@ -81,6 +85,7 @@ module Webvas
         parser.on("-p", "--port PORT", Integer) { |value| options[:port] = value }
         parser.on("--root DIR") { |value| options[:root] = value }
       end.parse!(arguments)
+      options[:root] = arguments.shift if arguments.any?
       raise Error, "Unexpected arguments: #{arguments.join(' ')}" unless arguments.empty?
       root = File.realpath(options[:root])
       raise Error, "Project root must be a directory: #{root}" unless File.directory?(root)
@@ -91,6 +96,8 @@ module Webvas
       out.flush
       server.start
       0
+    rescue Errno::EADDRINUSE
+      raise Error, "Port #{options[:port]} is in use. Choose another one with --port."
     ensure
       server&.close
     end
@@ -102,6 +109,7 @@ module Webvas
         parser.on("--runtime RUNTIME") { |value| options[:runtime] = value }
         parser.on("--root DIR") { |value| options[:root] = value }
       end.parse!(arguments)
+      options[:root] = arguments.shift if arguments.any?
       raise Error, "Unexpected arguments: #{arguments.join(' ')}" unless arguments.empty?
       raise Error, "Runtime must be official or custom." unless %w[official custom].include?(options[:runtime])
 
