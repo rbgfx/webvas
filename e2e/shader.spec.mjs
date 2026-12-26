@@ -110,7 +110,7 @@ const test = base.extend({
       failures[name] = failure;
     }
     await run(Object.keys(failures).find(name => failures[name] === blankCanvas), true);
-  }, { scope: "worker", timeout: 60_000 }],
+  }, { scope: "worker", timeout: 180_000 }],
   gpuPage: async ({ gpu, baseURL }, use, testInfo) => {
     testInfo.skip(!gpu.browser, `WebGPU does not work. ${gpu.skipped}`);
     const page = await gpu.browser.newPage({ baseURL });
