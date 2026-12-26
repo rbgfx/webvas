@@ -20,6 +20,8 @@ module Webvas
     }.freeze
     # The folder in the memory of the browser runtime that holds the files of a sketch.
     SKETCH = "/sketch"
+    # The loader rejects a longer sketch.
+    SOURCE_LIMIT = 32_768
     REQUIRE_RELATIVE = /^([ \t]*)require_relative[ (][ \t]*(["'])([^"'#\n]+)\2\)?/
 
     def self.run(arguments = ARGV, out: $stdout, err: $stderr)
@@ -129,9 +131,14 @@ module Webvas
       raise Error, "Build output cannot contain the project." if source.start_with?(resolved_destination + File::SEPARATOR)
       raise Error, "Project is missing index.html or app.rb." unless %w[index.html app.rb].all? { |file| File.file?(File.join(source, file)) }
 
+      app = bundle(source, File.join(source, "app.rb"))
+      if app.bytesize > SOURCE_LIMIT
+        raise Error, "app.rb has #{app.bytesize} bytes with the files that it requires, and the limit is #{SOURCE_LIMIT}. Move data to files that data-files names."
+      end
+
       FileUtils.mkdir_p(destination)
       FileUtils.cp(File.join(source, "index.html"), destination)
-      File.write(File.join(destination, "app.rb"), bundle(source, File.join(source, "app.rb")))
+      File.write(File.join(destination, "app.rb"), app)
       assets = File.join(source, "assets")
       copy_assets(assets, File.join(destination, "assets")) if File.directory?(assets)
       index = File.read(File.join(destination, "index.html"))
@@ -151,6 +158,7 @@ module Webvas
       copy_linked_files(source, index, destination)
       index = index.gsub("<!-- webvas:dev -->", "")
       File.write(File.join(destination, "index.html"), index)
+      missing_files(destination, index).each { |link| out.puts "index.html names #{link}, which is not in the built site." }
       out.puts "Built #{destination} (#{options[:runtime]} runtime)"
       0
     end
@@ -201,11 +209,24 @@ module Webvas
 
     # Files that index.html names, such as a style sheet, or an image that the sketch reads.
     def self.linked_files(source, html)
-      links = html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten | html.scan(/\bdata-files\s*=\s*["']([^"']+)/).flatten.flat_map(&:split)
-      links.map { |link| File.expand_path(File.join(source, URI::RFC2396_PARSER.unescape(link))) }.select do |path|
+      links(html).map { |link| linked_path(source, link) }.select do |path|
         File.file?(path) && File.realpath(path) == path && path.start_with?(source + File::SEPARATOR)
       end
     end
+
+    def self.links(html)
+      html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten | html.scan(/\bdata-files\s*=\s*["']([^"']+)/).flatten.flat_map(&:split)
+    end
+    private_class_method :links
+
+    def self.linked_path(root, link) = File.expand_path(File.join(root, URI::RFC2396_PARSER.unescape(link)))
+    private_class_method :linked_path
+
+    # Links to other sites, such as https://example.com and //example.com, need no file.
+    def self.missing_files(root, html)
+      links(html).reject { |link| link.match?(%r{\A(?:[a-z][a-z0-9+.-]*:|//)}i) || File.exist?(linked_path(root, link)) }
+    end
+    private_class_method :missing_files
 
     def self.copy_linked_files(source, html, destination)
       linked_files(source, html).each do |path|

@@ -133,13 +133,27 @@ class WebvasCliTest < Test::Unit::TestCase
 
       2.times do |build|
         File.write(File.join(source, "style.css"), "build #{build}")
-        assert_equal 0, Webvas::CLI.run(["build", "--root", source], out: StringIO.new, err: StringIO.new)
+        output = StringIO.new
+        assert_equal 0, Webvas::CLI.run(["build", "--root", source], out: output, err: StringIO.new)
+        assert_equal ["linked.css", "../outside.css", "missing.html", "missing.png"], output.string.scan(/^index\.html names (.*), which is not in the built site\.$/).flatten
       end
 
       built = Dir.glob("**/*", base: File.join(source, "dist")).select { |name| File.file?(File.join(source, "dist", name)) }
       assert_equal ["app.rb", "images/my icon.png", "images/player.png", "index.html", "my level.json", "style.css"], built.sort
       assert_equal "build 1", File.read(File.join(source, "dist", "style.css"))
       assert_equal ["outside.css", "project"], Dir.children(directory).sort
+    end
+  end
+
+  def test_build_rejects_a_sketch_that_the_loader_would_reject
+    Dir.mktmpdir do |directory|
+      File.write(File.join(directory, "index.html"), "")
+      File.write(File.join(directory, "map.rb"), "MAP = #{"x" * 32_700}")
+      File.write(File.join(directory, "app.rb"), %(require_relative "map"\n))
+      error = StringIO.new
+      assert_equal 1, Webvas::CLI.run(["build", directory], out: StringIO.new, err: error)
+      assert_match(/\Aapp\.rb has 3\d{4} bytes with the files that it requires, and the limit is 32768\./, error.string)
+      assert_false File.exist?(File.join(directory, "dist"))
     end
   end
 

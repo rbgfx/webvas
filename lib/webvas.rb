@@ -45,13 +45,14 @@ module Webvas
     handle = nil
     sent_images = {}
     without_sent_images(uniforms, sent_images)
-    before_frame = proc { update_shader(handle, bridge, sent_images, &update) } if update
+    held_keys = {}
+    before_frame = proc { update_shader(handle, bridge, sent_images, held_keys, &update) } if update
     handle = bridge.run_shader(shader.canvas, shader.wgsl, uniforms, before_frame)
   end
 
-  def self.update_shader(handle, bridge, sent_images)
+  def self.update_shader(handle, bridge, sent_images, held)
     width, height = bridge.canvas_size(handle)
-    changed = yield(Input.translate(bridge.events(handle), width:, height:))
+    changed = yield(Input.translate(bridge.events(handle), width:, height:, held:))
     unless changed.nil? || changed.is_a?(Hash)
       raise TypeError, "the block of run_shader must return a Hash of uniforms or nil, got #{changed.class}"
     end

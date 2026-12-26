@@ -6,6 +6,11 @@
 
 - Name the project folder without an option in `webvas serve my-sketch` and `webvas build my-sketch`. The help also lists `--port` and `--host`.
 - Suggest `--port` when `webvas serve` finds its port in use.
+- Name the files that `index.html` links to but `webvas build` does not find, and reject a sketch over the limit of 32 KiB. Both mistakes appeared only in the browser.
+
+### Fixed
+
+- Release the other keys when Command is released on macOS. Browsers send no event for a key that is released while Command is down, so a sketch saw it as held after a shortcut such as Command+C.
 
 ## [0.7.0] - 2026-12-26
 

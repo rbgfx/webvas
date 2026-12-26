@@ -6,10 +6,27 @@ module Webvas
     BUTTONS = { 0 => 1, 1 => 2, 2 => 3 }.freeze
     BUTTON_NAMES = { 0 => :left, 1 => :middle, 2 => :right }.freeze
 
+    MODIFIER_CODE = /\A(?:Shift|Control|Alt|Meta|CapsLock)/
+
     module_function
 
-    def translate(events, width:, height:)
-      events.filter_map { |event| convert(event, width:, height:) }
+    # Pass the same Hash as held in every call, so that no key stays down after a shortcut.
+    def translate(events, width:, height:, held: {})
+      events.flat_map { |event| released_keys(event, held) << event }.filter_map { |event| convert(event, width:, height:) }
+    end
+
+    # Browsers on macOS send no keyup for a key that is released while Command is down.
+    # Releasing Command therefore releases the other keys too.
+    def released_keys(event, held)
+      code = event["code"].to_s
+      case event["type"]
+      when "keydown" then held[code] = event["key"] unless code.match?(MODIFIER_CODE)
+      when "blur" then held.clear
+      when "keyup"
+        held.delete(code)
+        return held.map { |name, key| event.merge("code" => name, "key" => key) }.tap { held.clear } if code.start_with?("Meta")
+      end
+      []
     end
 
     def convert(event, width:, height:)

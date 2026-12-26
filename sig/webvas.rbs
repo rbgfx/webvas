@@ -37,7 +37,8 @@ module Webvas
   end
 
   module Input
-    def self.translate: (Array[Hash[String, untyped]] events, width: Integer, height: Integer) -> Array[RBGL::GUI::Event]
+    def self.translate: (Array[Hash[String, untyped]] events, width: Integer, height: Integer, ?held: Hash[String, untyped]) -> Array[RBGL::GUI::Event]
+    def self.released_keys: (Hash[String, untyped] event, Hash[String, untyped] held) -> Array[Hash[String, untyped]]
     def self.convert: (Hash[String, untyped] event, width: Integer, height: Integer) -> RBGL::GUI::Event?
     def self.coordinates: (Hash[String, untyped] event, width: Integer, height: Integer) -> [Integer, Integer]
     def self.modifiers: (Hash[String, untyped] event) -> Array[Symbol]

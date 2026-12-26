@@ -8,6 +8,7 @@ module Webvas
       @handle = @bridge.attach(canvas, width, height, pixelated:)
       @pending_pixels = nil
       @closed = false
+      @held_keys = {}
     end
 
     def present(framebuffer)
@@ -42,7 +43,7 @@ module Webvas
     end
 
     def poll_events
-      Input.translate(@bridge.events(@handle), width: @width, height: @height)
+      Input.translate(@bridge.events(@handle), width: @width, height: @height, held: @held_keys)
     end
 
     def poll_events_raw

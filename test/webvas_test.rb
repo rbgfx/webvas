@@ -110,6 +110,23 @@ class WebvasTest < Test::Unit::TestCase
     assert_equal(-2, translated.last[:dy])
   end
 
+  def test_releasing_command_releases_the_keys_whose_release_the_browser_hides
+    held = {}
+    names = lambda do |*events|
+      raw = events.map { |type, code, key| { "type" => type, "code" => code, "key" => key } }
+      Webvas::Input.translate(raw, width: 2, height: 2, held:).map { |event| [event.type, event[:key]] }
+    end
+
+    assert_equal [%i[key_press left_shift], %i[key_press left_meta], %i[key_press c]],
+      names.call(["keydown", "ShiftLeft", "Shift"], ["keydown", "MetaLeft", "Meta"], ["keydown", "KeyC", "c"])
+    assert_equal [%i[key_release c], %i[key_release left_meta], %i[key_release left_shift]],
+      names.call(["keyup", "MetaLeft", "Meta"], ["keyup", "ShiftLeft", "Shift"])
+    assert_equal [%i[key_press a], %i[key_release a], %i[key_release left_meta]],
+      names.call(["keydown", "KeyA", "a"], ["keyup", "KeyA", "a"], ["keyup", "MetaLeft", "Meta"])
+    assert_equal [%i[key_press b], [:blur, nil], %i[key_release left_meta]],
+      names.call(["keydown", "KeyB", "b"], ["blur"], ["keyup", "MetaLeft", "Meta"])
+  end
+
   def test_pointer_coordinates_handle_hidden_canvas_and_clamp_edges
     hidden = { "clientX" => 1, "clientY" => 1, "left" => 0, "top" => 0, "rectWidth" => 0, "rectHeight" => 0 }
     outside = hidden.merge("rectWidth" => 10, "rectHeight" => 10, "clientX" => 12, "clientY" => -2)
