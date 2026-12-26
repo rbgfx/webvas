@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Read images and other files in a sketch. Name them in the `data-files` attribute of its script element, as in `data-files="images/player.png"`.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

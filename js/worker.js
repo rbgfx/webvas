@@ -26,7 +26,13 @@ globalThis.requestAnimationFrame ||= callback => globalThis.window.requestAnimat
 // Ruby shows the stack of a JavaScript error, which contains the message only in Chromium.
 const prelude = `
 require "js"
+require "fileutils"
 File.write("eval", JS.global[:WebvasSource].to_s)
+JS.global[:WebvasFiles].to_a.each do |file|
+  name = file[:name].to_s
+  FileUtils.mkdir_p(File.dirname(name))
+  File.binwrite(name, file[:data].to_s.unpack1("m"))
+end
 JS::Error.prepend(Module.new do
   def message
     stack = super
@@ -93,6 +99,13 @@ async function compileRuntime(url) {
   return streams ? WebAssembly.compileStreaming(response) : response.arrayBuffer().then(WebAssembly.compile);
 }
 
+// Ruby reads the files of a sketch from its own memory, which it can fill from base64.
+async function download({ name, url }) {
+  const response = await fetch(url, { credentials: "omit" });
+  if (!response.ok) throw new Error(`File download failed: ${name} (${response.status})`);
+  return { name, data: new FileReaderSync().readAsDataURL(await response.blob()).split(",")[1] || "" };
+}
+
 globalThis.addEventListener("message", async event => {
   const message = event.data;
   try {
@@ -119,6 +132,7 @@ globalThis.addEventListener("message", async event => {
       if (new TextEncoder().encode(message.source).length > 32768) throw new Error("Source exceeds 32 KB.");
       busy = true;
       globalThis.WebvasSource = message.source;
+      globalThis.WebvasFiles = await Promise.all((message.files || []).map(download));
       vm.eval(prelude);
       flushOutput();
       sketchRuns = true;

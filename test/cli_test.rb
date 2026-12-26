@@ -109,7 +109,11 @@ class WebvasCliTest < Test::Unit::TestCase
         <link rel="stylesheet" href="./style.css?v=2"><link rel="stylesheet" href="linked.css">
         <link rel="stylesheet" href="../outside.css"><a href="https://example.com/notes.txt">Notes</a>
         <img src='images/my%20icon.png'><a href="#top">Top</a><a href="missing.html">Missing</a>
+        <script type="text/ruby" src="app.rb" data-files="images/player.png
+          my%20level.json missing.png ../outside.css"></script>
       HTML
+      File.write(File.join(source, "images", "player.png"), "player")
+      File.write(File.join(source, "my level.json"), "{}")
 
       2.times do |build|
         File.write(File.join(source, "style.css"), "build #{build}")
@@ -117,7 +121,7 @@ class WebvasCliTest < Test::Unit::TestCase
       end
 
       built = Dir.glob("**/*", base: File.join(source, "dist")).select { |name| File.file?(File.join(source, "dist", name)) }
-      assert_equal ["app.rb", "images/my icon.png", "index.html", "style.css"], built.sort
+      assert_equal ["app.rb", "images/my icon.png", "images/player.png", "index.html", "my level.json", "style.css"], built.sort
       assert_equal "build 1", File.read(File.join(source, "dist", "style.css"))
       assert_equal ["outside.css", "project"], Dir.children(directory).sort
     end

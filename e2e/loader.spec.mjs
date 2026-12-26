@@ -68,10 +68,10 @@ Webvas.run(window) { |context, _delta| context.clear(color: Larb::Color.from_hex
   await expect.poll(() => pixelAt(page, 5, 5)).toEqual([49, 95, 88, 255]);
 });
 
-async function openEmbedded(page, source) {
+async function openEmbedded(page, source, files = "") {
   await page.route("**/embedded.html", route => route.fulfill({ contentType: "text/html", body: `<!doctype html>
 <body style="height:4000px"><canvas id="screen" width="320" height="240"></canvas>
-<script type="text/ruby" data-webvas data-canvas="#screen" src="./app.rb"></script>
+<script type="text/ruby" data-webvas data-canvas="#screen" src="./app.rb" data-files="${files}"></script>
 <script src="./loader.js" data-runtime="./assets/webvas.wasm"></script></body>` }));
   await page.route("**/app.rb", route => route.fulfill({ contentType: "text/plain", body: source }));
   await page.goto("/embedded.html");
@@ -88,6 +88,20 @@ end`);
   await expect(status).toContainText("missing_call", { timeout: 120_000 });
   await expect(status).toContainText("eval:4:");
   await expect(status).not.toContainText("/bundle/gems");
+});
+
+test("a sketch reads the image files that the page names", async ({ page }) => {
+  await page.route("**/images/my%20dot.png", route => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGN4ujnrPwgzwBgAbCwMBeLHJ+8AAAAASUVORK5CYII=", "base64")
+  }));
+  await openEmbedded(page, `require "gesso"
+Gesso.run(width: 320, height: 240, runner: :web) do
+  picture = load_image("images/my dot.png")
+  draw { image picture, 0, 0, 320, 240 }
+end`, "images/my%20dot.png");
+  await expect(page.getByRole("status")).toHaveText("Ruby sketch is running", { timeout: 120_000 });
+  await expect.poll(() => pixelAt(page, 5, 5)).toEqual([229, 179, 106, 255]);
 });
 
 test("syntax errors contain no terminal escape sequences", async ({ page }) => {

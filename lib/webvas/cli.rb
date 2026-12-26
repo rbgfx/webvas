@@ -191,9 +191,9 @@ module Webvas
     end
     private_class_method :collect
 
-    # Files that index.html names, such as a style sheet.
+    # Files that index.html names, such as a style sheet, or an image that the sketch reads.
     def self.linked_files(source, html)
-      links = html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten.uniq
+      links = html.scan(/\b(?:src|href)\s*=\s*["']([^"'?#]+)/).flatten | html.scan(/\bdata-files\s*=\s*["']([^"']+)/).flatten.flat_map(&:split)
       links.map { |link| File.expand_path(File.join(source, URI::RFC2396_PARSER.unescape(link))) }.select do |path|
         File.file?(path) && File.realpath(path) == path && path.start_with?(source + File::SEPARATOR)
       end

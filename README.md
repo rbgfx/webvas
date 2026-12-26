@@ -45,6 +45,19 @@ Gesso.run(width: 320, height: 240, runner: :web) do
 end
 ~~~
 
+A sketch reads files that `data-files` names, separated by spaces. The paths count from the page. Write a space in a name as `%20`:
+
+~~~html
+<script type="text/ruby" data-webvas data-canvas="#screen" src="app.rb"
+        data-files="images/player.png level.json"></script>
+~~~
+
+~~~ruby
+player = load_image("images/player.png")
+~~~
+
+`webvas serve` and `webvas build` include these files. The files of another site need its permission, which it gives with an `Access-Control-Allow-Origin` header.
+
 The official runtime is built with these gems already included. A runtime URL can be set with `data-runtime`; use the same URL for sketches that bundle their own dependencies.
 
 ## Ruby API

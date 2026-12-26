@@ -27,6 +27,12 @@
     return response.text();
   }
 
+  // The names are the ones that the sketch reads, such as "images/player.png".
+  function sketchFiles(element) {
+    const paths = (element.dataset.files || "").split(/\s+/).filter(Boolean);
+    return paths.map(path => ({ name: decodeURIComponent(path), url: new URL(path, document.baseURI).href }));
+  }
+
   // Ruby colors syntax errors with terminal escape sequences, and shows the end of the source as a zero byte.
   function plainText(text) {
     return (text || "").replace(/\x1b\[[\d;]*m|\0/g, "");
@@ -67,7 +73,7 @@
     sessions.delete(selector);
   }
 
-  async function start(source, { canvas: selector = "#screen", runtime, statusElement, onStatus, onOutput } = {}) {
+  async function start(source, { canvas: selector = "#screen", runtime, files, statusElement, onStatus, onOutput } = {}) {
     if (typeof source !== "string") throw new TypeError("Ruby source must be a string.");
     if (new TextEncoder().encode(source).length > sourceLimit) throw new Error("Ruby source exceeds 32 KB.");
     dispose(selector, true);
@@ -108,7 +114,7 @@
       if (message.type === "webvas:loading") report({ state: "loading", message: message.message || "Loading Ruby runtime…" });
       else if (message.type === "webvas:ready") {
         URL.revokeObjectURL(workerBlobUrl);
-        worker.postMessage({ type: "webvas:run", source });
+        worker.postMessage({ type: "webvas:run", source, files });
         session.slowTimer = setTimeout(() => report({
           state: "slow",
           message: "Ruby is still working on the sketch. If it has an endless loop, change the source and run it again."
@@ -204,6 +210,7 @@
       readSource(element).then(source => run(source, {
         canvas: element.dataset.canvas || "#screen",
         runtime: element.dataset.runtime,
+        files: sketchFiles(element),
         statusElement: status
       })).catch(error => {
         status.setAttribute("role", "alert");

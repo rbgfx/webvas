@@ -48,6 +48,32 @@ test("falls back to timers without native animation frames", async () => {
   expect(times).toEqual([...times].sort((left, right) => left - right));
 });
 
+test("downloads the files of a sketch before it runs", async () => {
+  const evaluated = [];
+  const sent = [];
+  let receive;
+  const context = createContext({
+    performance, setTimeout, clearTimeout, console, TextEncoder, evaluated,
+    addEventListener(type, listener) { if (type === "message") receive = listener; },
+    postMessage(message) { sent.push(message); },
+    fetch: async url => ({ ok: !url.endsWith("missing.png"), status: 404, blob: async () => url }),
+    FileReaderSync: class { readAsDataURL(blob) { return blob.endsWith("empty") ? "data:" : `data:image/png;base64,${Buffer.from(blob).toString("base64")}`; } }
+  });
+  runInContext(await readFile(new URL("../js/worker.js", import.meta.url), "utf8"), context);
+  runInContext("vm = { eval(code) { evaluated.push([code, JSON.stringify(WebvasFiles)]); } }", context);
+
+  const run = files => receive({ data: { type: "webvas:run", source: "puts 1", files } });
+  await run([{ name: "images/a.png", url: "a" }, { name: "empty", url: "empty" }]);
+  expect(evaluated.map(([, files]) => JSON.parse(files))).toEqual(Array(2).fill([{ name: "images/a.png", data: "YQ==" }, { name: "empty", data: "" }]));
+  expect(evaluated[1][0]).toBe("puts 1");
+  await run(undefined);
+  expect(evaluated[3]).toEqual(["puts 1", "[]"]);
+
+  await run([{ name: "missing.png", url: "missing.png" }]);
+  expect(evaluated).toHaveLength(4);
+  expect(sent.at(-1)).toMatchObject({ type: "webvas:error", message: "File download failed: missing.png (404)" });
+});
+
 test("draws the same frame with and without the native base64 decoder", async () => {
   const bytes = Uint8Array.from({ length: 256 * 4 }, (_, index) => index % 256);
   const encoded = Buffer.from(bytes).toString("base64");
