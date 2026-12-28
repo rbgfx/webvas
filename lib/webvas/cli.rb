@@ -59,7 +59,7 @@ module Webvas
     def self.new_project(arguments, out:)
       name = arguments.shift
       raise Error, "Usage: webvas new NAME" unless name && arguments.empty?
-      raise Error, "Project name must be one path component." unless name.match?(/\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/) && !%w[. ..].include?(name)
+      raise Error, "Project name must be one path component." unless name.match?(/\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/)
 
       destination = File.expand_path(name)
       raise Error, "Directory already exists and is not empty: #{destination}" if File.directory?(destination) && !Dir.empty?(destination)
@@ -73,8 +73,6 @@ module Webvas
         "app.rb" => project_source,
         "Gemfile" => project_gemfile
       }
-      existing = files.keys.select { |file| File.exist?(File.join(destination, file)) }
-      raise Error, "Refusing to overwrite: #{existing.join(', ')}" unless existing.empty?
       files.each { |file, content| File.write(File.join(destination, file), content) }
       out.puts "Created #{destination}"
       0
