@@ -134,7 +134,8 @@ class WebvasCliTest < Test::Unit::TestCase
       File.write(File.join(source, "style.css"), "old")
       File.write(File.join(source, "notes.txt"), "private")
       File.write(File.join(source, "images", "my icon.png"), "icon")
-      File.write(File.join(source, "app.rb"), "puts :ready")
+      File.write(File.join(source, "map.rb"), "MAP = [1, 2]")
+      File.write(File.join(source, "app.rb"), %(require_relative "map"\nputs :ready))
       File.write(File.join(source, "index.html"), <<~HTML)
         <link rel="stylesheet" href="./style.css?v=2"><link rel="stylesheet" href="linked.css">
         <link rel="stylesheet" href="../outside.css"><a href="https://example.com/notes.txt">Notes</a>
@@ -154,6 +155,10 @@ class WebvasCliTest < Test::Unit::TestCase
 
       built = Dir.glob("**/*", base: File.join(source, "dist")).select { |name| File.file?(File.join(source, "dist", name)) }
       assert_equal ["app.rb", "images/my icon.png", "images/player.png", "index.html", "my level.json", "style.css"], built.sort
+      # The browser gets a Ruby file together with those that it requires.
+      app = File.read(File.join(source, "dist", "app.rb"))
+      assert_include app, "MAP = [1, 2]"
+      assert_include app, "puts :ready"
       assert_equal "build 1", File.read(File.join(source, "dist", "style.css"))
       assert_equal ["outside.css", "project"], Dir.children(directory).sort
     end
